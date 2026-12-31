@@ -3,9 +3,9 @@
 Port do **OpenWrt** para o roteador 5G **Intelbras GX3000**, baseado em **[`kuncy7/openwrt-nss-edma`](https://github.com/kuncy7/openwrt-nss-edma)** (branch `c3po-tag-8021q`, **Linux 6.18.68 AArch64**, aceleração por hardware **Qualcomm NSS 12.5-210** via `stmmac` + DSA + `ath11k` + PCIe MHI `rmnet_rx`).
 
 > **Status: funcionando em produção** — boot frio até conexão 5G NR dual-stack (`mhi_hwip0` + NSS `rmnet_rx`) em **~35 segundos**, sem erros (`M0: 1, M2: 0, M3: 0`).
-> O firmware original da Intelbras permanece intacto no outro slot A/B (`mtd16`), permitindo rollback seguro a qualquer momento.
+> Todos os ajustes de kernel, modem 5G (FM160-EAU), QMI, PM e desativação de `nft_flow_offload` já estão **embutidos diretamente na imagem**. O firmware original da Intelbras permanece intacto no outro slot A/B (`mtd16`), permitindo rollback seguro a qualquer momento.
 
-> **Nota:** esta release entrega a base funcional com NSS e 5G. Em versões futuras serão adicionados mais pacotes por padrão e os patches pós-instalação serão embutidos diretamente no SquashFS.
+> **Nota:** em versões futuras serão adicionados mais pacotes por padrão na imagem.
 
 ---
 
@@ -20,6 +20,19 @@ Port do **OpenWrt** para o roteador 5G **Intelbras GX3000**, baseado em **[`kunc
 | **Dados 5G (`wan`)** | Dual-stack **IPv4 + IPv6 (`/64` delegado para `br-lan`)** via `uqmi` em `/dev/wwan0qmi0` → `mhi_hwip0` (**NSS `rmnet_rx`**), testado em Vivo 5G NR `n78` |
 | **Desempenho** | LAN encaminhada (`ECM` + NSS `rmnet_rx`): **351,9 Mbps DL pico** (50 MB IPv4 single-stream, teste de 250 MB sem perdas) / **35,3 Mbps UL** (10 MB) |
 | **Recursos** | `98%` CPU livre, `421 MB` RAM disponível, `205 MB` zram, **`30,1 MiB` `/overlay` (`28,5 MiB` livres)** |
+
+---
+
+## O que já está embutido na imagem
+
+Além do suporte completo de placa (DTS, calibração Wi-Fi e NSS 12.5-210), a build inclui diretamente no SquashFS:
+
+- **Kernel com patch `938` (`mhi_pci_generic.ko`):** desativa *burst-mode doorbells* (`brstmode: 0x3` → `0x2`) em `IP_HW0(101)` e define `.no_m3 = true` no SDX62/SDX65 para evitar travamentos de RX e quedas durante ciclos M3.
+- **GPIOs corrigidos do modem SDX62 no DTB:** `power=HIGH`, `reset=LOW`, `forceboot=HIGH` (boot normal, fora de EDL).
+- **`gx3000-qmi-hold` (`S19`) e `gx3000-modem-pcie` (`S20`):** habilitados por padrão para manter `/dev/wwan0qmi0` aberto em `O_WRONLY` (evitando *thrashing* `START`/`RESET`) e realizar *rescan* PCIe no boot se necessário.
+- **`01-gx3000-mhi-pm` (hotplug `wwan`):** trava `power/control=on` e `mhi0` em `M0`.
+- **`/lib/netifd/proto/qmi.sh` adaptado para PCIe MHI:** suporte a `/sys/class/wwan`, espera segura pela inicialização do SIM, pula checagens USB `802.3`/`raw_ip`, preserva o perfil 1 quando `apn` está vazio, usa `--ip-family ipv4`/`ipv6` explícitos e corrige a rota do gateway IPv4 para `/32`.
+- **`/etc/uci-defaults/99_gx3000_defaults`:** pré-configura `network.wan` em QMI dual-stack (`ipv4v6`, perfil `1`, `dhcp=0`, `dhcpv6=0`, `delay=8`, `mtu=1500`) e desativa `nft_flow_offload` no firewall para não conflitar com `qca-nss-ecm` + `rmnet_rx`.
 
 ---
 
@@ -48,14 +61,10 @@ Build gerada a partir de `kuncy7/openwrt-nss-edma` (`c3po-tag-8021q`, commit `5c
 
 | Arquivo | Tamanho | SHA-256 | Finalidade |
 |---|---:|---|---|
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi` | `17.825.792 B` | `63f042c99686ebac0685790ebdf44b4145ecb46a04556fafa582040a1b1caffb` | **Primeira instalação via SSH (`ubiformat`)** — já inclui o kernel/DTB corrigido para os GPIOs do modem SDX62 |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-sysupgrade.bin` | `16.804.108 B` | `73932a3073f4bc213de453c8a31b54ac352c1236dbcd6957bb62e7f495542ddd` | Atualizações futuras via `sysupgrade` |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-initramfs-uImage.itb` | `16.286.184 B` | `71d1c7d49fe407d1dff1048bf88386693b3b2bc3b8e6e7b35e25653d8b1dbe59` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
-| `gx3000-kernel-fixed.itb` | `5.859.988 B` | `77dc9d210c76787fb86d5f002ff8899b01cfc671706f82517ada0ea641015e27` | Kernel FIT avulso com GPIOs `sdx62` corrigidos (mesmo kernel presente no `factory.ubi`) |
-| `mhi_pci_generic.ko` | `42.288 B` | `026291cc74fd827933ecaaacf3131cebc5e961c43fa158d16bcdbeeb4412d84f` | Módulo pré-compilado para `/lib/modules/6.18.68/` (desativa burst doorbells e M3 no SDX62) |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi` | `17.825.792 B` | `d2df95394b2bd3d6035077f986749df928e13d5372f82b17ad31549728036c46` | **Primeira instalação via SSH (`ubiformat`)** |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-sysupgrade.bin` | `16.804.108 B` | `0c58848caf64c4e34b61a8e5aefdfba513b6c8cd5ab084ce611d5cc77ad228fd` | Atualizações futuras via `sysupgrade` |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-initramfs-uImage.itb` | `16.285.572 B` | `ac9d2bdc9c8127f784212a0b60c06110369f11cb815db35a5ac2e951921bc834` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
 | `SHA256SUMS.txt` | — | — | Lista de hashes SHA-256 para validação |
-
-> **Nota sobre o `factory.ubi`:** os arquivos `patches/qmi.sh`, `patches/gx3000-qmi-hold`, `patches/01-gx3000-mhi-pm` e o módulo `mhi_pci_generic.ko` ainda não estão embutidos no SquashFS desta build — aplique-os após o primeiro boot conforme a seção **Pós-instalação: habilitar 5G e NSS `rmnet_rx`**.
 
 ---
 
@@ -97,7 +106,7 @@ No roteador, valide o hash da imagem e confira o layout das partições MTD:
 
 ```sh
 sha256sum /tmp/openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi
-# Esperado: 63f042c99686ebac0685790ebdf44b4145ecb46a04556fafa582040a1b1caffb
+# Esperado: d2df95394b2bd3d6035077f986749df928e13d5372f82b17ad31549728036c46
 
 cat /proc/mtd
 ```
@@ -194,55 +203,7 @@ Após ~35 segundos, configure sua placa de rede para DHCP (ou IP estático na fa
 - **SSH:** `ssh root@192.168.1.1` (sem senha inicial — defina uma com `passwd`)
 - **LuCI (web):** `http://192.168.1.1`
 
----
-
-## Pós-instalação: habilitar 5G (FM160-EAU) e NSS `rmnet_rx`
-
-No Linux `6.18.68` com `mhi-pci-generic` + `uqmi`, três ajustes foram necessários para estabilizar o modem **Fibocom FM160-EAU (SDX62)** e evitar travamentos no RX com NSS:
-
-1. **`patches/gx3000-qmi-hold`** — serviço `procd` (`START=19`) que mantém `/dev/wwan0qmi0` aberto em `O_WRONLY`, evitando ciclos repetidos de `START`/`RESET` no `mhi_wwan_ctrl` (que causavam `firmware crashed (6)`).
-2. **`mhi_pci_generic.ko` (`patches/938-...patch`) + `patches/01-gx3000-mhi-pm`** — desativa *burst-mode doorbells* (`brstmode: 0x3` → `0x2`) em `IP_HW0(101)`, define `.no_m3 = true` e trava `power/control=on` / `M0` via `device_wake`.
-3. **`patches/qmi.sh` (`patches/qmi-pcie-mhi-gx3000.patch`)** — adapta o protocolo QMI do `netifd` para dispositivos PCIe MHI (`/sys/class/wwan`), espera correta da inicialização do SIM, pula checagens USB `802.3`/`raw_ip`, evita sobrescrever o perfil 1 quando `apn` está vazio, usa `--ip-family ipv4`/`ipv6` explícitos e corrige a rota do gateway IPv4 de `/128` para `/32`.
-
-Envie os arquivos para o OpenWrt via `scp`:
-
-```bash
-scp mhi_pci_generic.ko root@192.168.1.1:/lib/modules/6.18.68/mhi_pci_generic.ko
-scp patches/qmi.sh root@192.168.1.1:/lib/netifd/proto/qmi.sh
-scp patches/gx3000-qmi-hold root@192.168.1.1:/etc/init.d/gx3000-qmi-hold
-scp patches/01-gx3000-mhi-pm root@192.168.1.1:/etc/hotplug.d/wwan/01-gx3000-mhi-pm
-```
-
-*(No Windows/OpenWrt, confirme as permissões de execução e que os arquivos estão em formato Unix LF.)*
-
-No OpenWrt via SSH, ative os scripts e configure a interface `wan` e o firewall (desativando `nft_flow_offload` para não conflitar com `qca-nss-ecm` + `rmnet_rx`):
-
-```sh
-chmod +x /lib/netifd/proto/qmi.sh /etc/init.d/gx3000-qmi-hold /etc/hotplug.d/wwan/01-gx3000-mhi-pm
-/etc/init.d/gx3000-qmi-hold enable
-
-uci set network.wan=interface
-uci set network.wan.proto='qmi'
-uci set network.wan.device='/dev/wwan0qmi0'
-uci set network.wan.pdptype='ipv4v6'
-uci set network.wan.profile='1'
-uci set network.wan.auth='none'
-uci set network.wan.dhcp='0'
-uci set network.wan.dhcpv6='0'
-uci set network.wan.delay='8'
-uci set network.wan.mtu='1500'
-uci commit network
-
-# Desabilita nft_flow_offload para não travar o RX com qca-nss-ecm + rmnet_rx
-uci set firewall.@defaults[0].flow_offloading='0'
-uci set firewall.@defaults[0].flow_offloading_hw='0'
-uci commit firewall
-
-reboot
-```
-
-> **Dica:** para a Vivo Brasil não é necessário definir APN (o perfil `1` do modem já conecta); se a sua operadora exigir, configure `uci set network.wan.apn='SUA_APN'`.
-> Se preferir usar a porta `lan1` como WAN cabeada em vez de parte da `br-lan`, veja [`patches/02_network-gx3000-wan.patch`](patches/02_network-gx3000-wan.patch).
+O modem 5G (`wan`) já vem pré-configurado para conexão dual-stack via QMI no perfil `1`. Se a sua operadora exigir uma APN específica, configure-a em **LuCI → Rede → Interfaces → `wan`** (ou via `uci set network.wan.apn='SUA_APN' && uci commit network && ifup wan`).
 
 ---
 
@@ -286,6 +247,7 @@ gx3000-openwrt/
 │   ├── 0001-intelbras-gx3000-tracked.patch # Alterações rastreadas no openwrt-nss-edma
 │   ├── 02_network-gx3000-wan.patch   # Patch opcional para usar lan1 como WAN cabeada
 │   ├── 938-bus-mhi-host-pci_generic-disable-generic-SDX65-burst-doorbells.patch
+│   ├── 99_gx3000_defaults            # uci-defaults: WAN QMI dual-stack e flow_offloading=0
 │   ├── qmi.sh                        # /lib/netifd/proto/qmi.sh adaptado para PCIe MHI
 │   ├── qmi-pcie-mhi-gx3000.patch     # Diff mínimo contra o qmi.sh upstream do uqmi
 │   ├── gx3000-modem-pcie             # init.d (START=20): rescan PCIe do modem FM160-EAU
@@ -298,13 +260,12 @@ gx3000-openwrt/
     └── SHA256SUMS.txt                # Hashes SHA-256 dos artefatos da release
 ```
 
-*(Backups privados de MTD, blobs de calibração Wi-Fi, imagens binárias compiladas e módulos `.ko` ficam fora do git via `.gitignore`; as imagens e o `mhi_pci_generic.ko` são publicados nas Releases.)*
+*(Backups privados de MTD, blobs de calibração Wi-Fi, imagens binárias compiladas e módulos `.ko` ficam fora do git via `.gitignore`; as imagens são publicadas nas Releases.)*
 
 ---
 
 ## Próximos passos
 
-- Embutir `qmi.sh`, `gx3000-qmi-hold`, `01-gx3000-mhi-pm` e o patch `938-...` diretamente na imagem SquashFS na próxima compilação.
 - Adicionar pacotes padrão adicionais na imagem.
 - Implementar driver/controle para os LEDs frontais `aw9523b` (I2C).
 - Configurar WPA2/WPA3 padrão em `radio0` (2,4 GHz) e `radio1` (5 GHz `HE160`) conforme desejado.

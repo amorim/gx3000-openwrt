@@ -6,3 +6,4 @@
 patches/gx3000-qmi-hold text eol=lf
 patches/gx3000-modem-pcie text eol=lf
 patches/01-gx3000-mhi-pm text eol=lf
+patches/99_gx3000_defaults text eol=lf
