@@ -82,7 +82,7 @@ Build gerada a partir de `kuncy7/openwrt-nss-edma` (`c3po-tag-8021q`, commit `5c
 
 ## Como instalar via SSH (a partir do firmware original Intelbras)
 
-Este guia pressupõe que você já possui **acesso SSH como `root`** ao Intelbras GX3000 com firmware original, conectado por cabo Ethernet. Substitua `192.168.40.1` pelo IP atual do seu roteador se for diferente.
+Este guia pressupõe que você já possui **acesso SSH** ao Intelbras GX3000 com firmware original (usuário padrão **`admin`**, IP padrão **`192.168.1.1`**), conectado por cabo Ethernet. Substitua o usuário ou IP se você os alterou.
 
 ### 1. Baixar os arquivos e enviar a imagem para `/tmp`
 
@@ -91,7 +91,7 @@ Baixe da [página de Releases](https://github.com/amorim/gx3000-openwrt/releases
 Do seu computador, envie a imagem para o roteador via `scp`:
 
 ```bash
-scp openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi root@192.168.40.1:/tmp/
+scp openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi admin@192.168.1.1:/tmp/
 ```
 
 *(Se o cliente SSH recusar algoritmos antigos no firmware stock, adicione `-o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa` ou `-O` para modo SCP legado.)*
@@ -99,7 +99,7 @@ scp openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi root@192.16
 ### 2. Conectar via SSH e fazer backup das partições críticas
 
 ```bash
-ssh root@192.168.40.1
+ssh admin@192.168.1.1
 ```
 
 No roteador, valide o hash da imagem e confira o layout das partições MTD:
@@ -129,7 +129,7 @@ dd if=/dev/mtd13 of=/tmp/mtd13_art.bin
 Em outro terminal no seu computador, copie os backups para um local seguro antes de continuar:
 
 ```bash
-scp root@192.168.40.1:/tmp/mtd2_bootconfig.bin root@192.168.40.1:/tmp/mtd3_bootconfig1.bin root@192.168.40.1:/tmp/mtd13_art.bin ./
+scp admin@192.168.1.1:/tmp/mtd2_bootconfig.bin admin@192.168.1.1:/tmp/mtd3_bootconfig1.bin admin@192.168.1.1:/tmp/mtd13_art.bin ./
 ```
 
 ### 3. Verificar o slot ativo no `0:BOOTCONFIG`
