@@ -1,0 +1,41 @@
+From: Intelbras GX3000 OpenWrt port
+Subject: [PATCH] bus: mhi: host: pci_generic: disable generic SDX65 burst doorbells and M3
+
+Generic SDX62/SDX65 modems (Fibocom FM160-EAU 17cb:0308) stall IP_HW0(101)
+RX under load with burst-mode doorbells enabled and crash during M3 cycling.
+Reuse the non-burst channel table and set no_m3 = true.
+---
+--- a/drivers/bus/mhi/host/pci_generic.c
++++ b/drivers/bus/mhi/host/pci_generic.c
+@@ -417,15 +417,30 @@
+ 	.sideband_wake = false,
+ };
+ 
++/*
++ * Disable burst-mode doorbells and M3 sleep on generic SDX62/SDX65 modems
++ * (e.g. Fibocom FM160-EAU 17cb:0308), which otherwise stall IP_HW0 RX under
++ * load while keeping MHI in M0 and UL/QMI active (same issue as RM500Q/SDX75).
++ */
++static const struct mhi_controller_config modem_qcom_sdx65_mhiv_config = {
++	.max_channels = 128,
++	.timeout_ms = 8000,
++	.num_channels = ARRAY_SIZE(mhi_qcom_sdx75_channels),
++	.ch_cfg = mhi_qcom_sdx75_channels,
++	.num_events = ARRAY_SIZE(modem_qcom_v1_mhi_events),
++	.event_cfg = modem_qcom_v1_mhi_events,
++};
++
+ static const struct mhi_pci_dev_info mhi_qcom_sdx65_info = {
+ 	.name = "qcom-sdx65m",
+ 	.fw = "qcom/sdx65m/xbl.elf",
+ 	.edl = "qcom/sdx65m/edl.mbn",
+ 	.edl_trigger = true,
+-	.config = &modem_qcom_v1_mhiv_config,
++	.config = &modem_qcom_sdx65_mhiv_config,
+ 	.bar_num = MHI_PCI_DEFAULT_BAR_NUM,
+ 	.dma_data_width = 32,
+ 	.sideband_wake = false,
++	.no_m3 = true,
+ };
+ 
+ static const struct mhi_pci_dev_info mhi_qcom_sdx55_info = {

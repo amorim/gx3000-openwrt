@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/*
+ * Intelbras GX3000 (Qualcomm IPQ5018/AP-MP03.6-C1, rev 1.1) — DRAFT starter DTS
+ * Target: kuncy7/openwrt-nss-edma (branch: c3po-tag-8021q, kernel 6.18)
+ *
+ * Extracted from stock /sys/firmware/fdt (gx3000-stock.dts).
+ * TODOs before first boot test:
+ *   1. Verify MAC address offsets inside 0:ART (or 0:FACTORY_NV) against stock eth0/eth1.
+ *   2. Verify calibration offsets inside 0:ART for IPQ5018 (bdwlan.b23) and QCN6122 (bdwlan.b50).
+ *   3. Verify QCA83xx/QCA8337 switch MDIO address (stock uses mdio1, reset GPIO 39, port 2 -> PHY addr 1).
+ *   4. Verify QCN6122 user PD node name in ipq5018-qcn6122.dtsi (stock enables userpd3 / wifi2, NOT userpd2).
+ *   5. Verify FM160-EAU (SDX62) power/reset GPIO polarity and pinctrl (never drive forceboot active!).
+ *   6. Verify serial0 UART pinmux (GPIO20/21 assumed from AP-MP03.x reference; confirm via UART).
+ */
+
+/dts-v1/;
+
+#include "ipq5018.dtsi"
+#include "ipq5018-ess.dtsi"
+#include "ipq5018-nss.dtsi"
+#include "ipq5018-qcn6122.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "Intelbras GX3000";
+	compatible = "intelbras,gx3000", "qcom,ipq5018";
+
+	aliases {
+		ethernet0 = &gmac0;
+		ethernet1 = &gmac1;
+		label-mac-device = &gmac0;
+		serial0 = &blsp1_uart1;
+	};
+
+	chosen {
+		bootargs-append = " root=/dev/ubiblock0_1 swiotlb=1 coherent_pool=2M";
+		stdout-path = "serial0:115200n8";
+	};
+
+	keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&button_pins>;
+		pinctrl-names = "default";
+
+		button-wps {
+			label = "wps";
+			gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+			debounce-interval = <60>;
+		};
+
+		button-reset {
+			label = "reset";
+			gpios = <&tlmm 40 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+			debounce-interval = <60>;
+		};
+	};
+
+	/*
+	 * Stock firmware reserves:
+	 *   nss@40000000             0x1000000 (16 MiB)
+	 *   q6_ipq5018_data@4c400000 0x0e00000 (14 MiB) + m3_dump@4d200000 (1 MiB) + etr@4d300000 (1 MiB) + caldb@4d400000 (2 MiB)
+	 *   q6_qcn6122_data2@4ed00000 0x1000000 (16 MiB) + m3_dump@4fd00000 (1 MiB) + etr@4fe00000 (1 MiB) + caldb@4ff00000 (5 MiB)
+	 * Double-check against ipq5018-qcn6122.dtsi to avoid overlap.
+	 */
+	reserved-memory {
+		q6_region_qcn6122_2: q6-region-qcn6122-2@4ed00000 {
+			reg = <0x0 0x4ed00000 0x0 0x1000000>;
+			no-map;
+		};
+
+		m3_dump_qcn6122_2: m3-dump-qcn6122-2@4fd00000 {
+			reg = <0x0 0x4fd00000 0x0 0x100000>;
+			no-map;
+		};
+	};
+};
+
+&sleep_clk {
+	clock-frequency = <32000>;
+};
+
+&xo_board_clk {
+	clock-div = <4>;
+	clock-mult = <1>;
+};
+
+&blsp1_uart1 {
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&prng {
+	status = "okay";
+};
+
+&qfprom {
+	status = "okay";
+};
+
+&qpic_bam {
+	status = "okay";
+};
+
+/*
+ * GigaDevice GD5F2GQ5REYIG 256 MiB SPI NAND (SLC, 128 KiB erase block, 2 KiB page).
+ * Stock /proc/mtd only maps ~129.5 MiB (dual A/B rootfs / rootfs_1 at 58 MiB each),
+ * leaving ~126.5 MiB unused on the chip. Start with qcom,smem-part to stay compatible
+ * with stock U-Boot (uboot2.0 25.08.27) and A/B BOOTCONFIG.
+ */
+&qpic_nand {
+	pinctrl-0 = <&qpic_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	nand@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		nand-ecc-engine = <&qpic_nand>;
+		nand-bus-width = <8>;
+
+		partitions {
+			compatible = "qcom,smem-part";
+
+			partition-0-art {
+				label = "0:art";
+				read-only;
+
+				/* Verified byte-exact against stock /lib/read_caldata_to_fs.sh (ap-mp03.6*) & mtd13 dump */
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					macaddr_gmac0: macaddr@0 {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+						reg = <0x0 0x6>;
+					};
+
+					macaddr_gmac1: macaddr@6 {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+						reg = <0x6 0x6>;
+					};
+
+					macaddr_wifi0: macaddr@c {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+						reg = <0xc 0x6>;
+					};
+
+					macaddr_wifi1: macaddr@12 {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+						reg = <0x12 0x6>;
+					};
+
+					caldata_ipq5018: calibration@1000 {
+						reg = <0x1000 0x20000>;
+					};
+
+					caldata_qcn6122: calibration@26800 {
+						reg = <0x26800 0x20000>;
+					};
+				};
+			};
+		};
+	};
+};
+
+/*
+ * Ethernet (from stock gx3000-stock.dts):
+ *   GMAC0 (dp1, 0x39c00000) -> internal GE PHY on mdio@88000 addr 7 (eth0)
+ *   GMAC1 (dp2, 0x39d00000) -> UNIPHY0 SGMII -> QCA83xx on mdio@90000 (reset GPIO 39)
+ *                              port_id 2 (switch_lan_bmp = 0x04), PHY addr 1 (eth1)
+ */
+&uniphy0 {
+	status = "okay";
+	assigned-clocks = <&uniphy0 UNIPHY_CLK_REF>;
+	assigned-clock-rates = <UNIPHY_REFCLK_25MHZ>;
+};
+
+&gmac0 {
+	status = "okay";
+	label = "lan1";
+	/* TODO: verify MAC source (APPSBLENV ethaddr vs 0:ART) */
+	nvmem-cells = <&macaddr_gmac0 0>;
+	nvmem-cell-names = "mac-address";
+};
+
+&gmac1 {
+	status = "okay";
+	phy-mode = "sgmii";
+	nvmem-cells = <&macaddr_gmac1 0>;
+	nvmem-cell-names = "mac-address";
+
+	fixed-link {
+		speed = <1000>;
+		full-duplex;
+	};
+};
+
+&mdio0 {
+	status = "okay";
+};
+
+&mdio1 {
+	status = "okay";
+	pinctrl-0 = <&mdio1_pins>;
+	pinctrl-names = "default";
+	reset-gpios = <&tlmm 39 GPIO_ACTIVE_LOW>;
+
+	/* TODO: verify actual switch chip ID / MDIO reg (0x10 / 0x11 / 0x17) via mdio-tools on stock */
+	qca83xx_phy1: ethernet-phy@1 {
+		reg = <1>;
+	};
+};
+
+/* Front RGB LED expander (Awinic AW9523B at 0x5b on I2C0/BLSP2 GPIO 33/34, reset GPIO 32) */
+&blsp1_i2c2 {
+	status = "okay";
+	pinctrl-0 = <&i2c_pins>;
+	pinctrl-names = "default";
+	clock-frequency = <400000>;
+
+	/* TODO: add aw9523/leds-aw9523 child node once driver config is confirmed */
+};
+
+/*
+ * PCIe0 (0x80000000, 1 lane): Fibocom FM160-EAU (Qualcomm SDX62, PCI 17cb:0308, MHI)
+ * Stock sdx62-power-ctrl GPIOs:
+ *   power_ctrl     = GPIO 3  (active low in stock DT)
+ *   reset_ctrl     = GPIO 43 (active low in stock DT)
+ *   forceboot_ctrl = GPIO 45 (active low in stock DT — DO NOT assert!)
+ * Stock pcie0 pins:
+ *   perst-gpios    = GPIO 18 (GPIO_ACTIVE_LOW)
+ *   wake-gpios     = GPIO 19 (note: stock dmesg showed pin-19 conflict!)
+ *   ap2mdm_status  = GPIO 27 (output-high)
+ *   mdm2ap_status  = GPIO 23
+ */
+&pcie0_phy {
+	status = "okay";
+};
+
+&pcie0 {
+	status = "okay";
+	perst-gpios = <&tlmm 18 GPIO_ACTIVE_LOW>;
+};
+
+/*
+ * PCIe1 (0xa0000000, 2 lanes): QCN6122 5 GHz Wi-Fi 6 (PCI 17cb:1106)
+ * Stock perst-gpio = GPIO 15 (GPIO_ACTIVE_LOW).
+ * Note: stock enables userpd3 (wifi2@c000000, board_id 0x50), NOT userpd2!
+ */
+&pcie1_phy {
+	status = "okay";
+};
+
+&pcie1 {
+	status = "okay";
+	perst-gpios = <&tlmm 15 GPIO_ACTIVE_LOW>;
+};
+
+&tlmm {
+	mdio1_pins: mdio-state {
+		mdc-pins {
+			pins = "gpio36";
+			function = "mdc";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		mdio-pins {
+			pins = "gpio37";
+			function = "mdio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+
+	i2c_pins: i2c-state {
+		pins = "gpio33", "gpio34";
+		function = "blsp2_i2c0";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	button_pins: button-state {
+		pins = "gpio38", "gpio40";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
+
+	qpic_pins: qpic-state {
+		clock-pins {
+			pins = "gpio9";
+			function = "qspi_clk";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		cs-pins {
+			pins = "gpio8";
+			function = "qspi_cs";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		data-pins {
+			pins = "gpio4", "gpio5", "gpio6", "gpio7";
+			function = "qspi_data";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	serial_0_pins: uart0-state {
+		rx-pins {
+			pins = "gpio20";
+			function = "blsp0_uart0";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		tx-pins {
+			pins = "gpio21";
+			function = "blsp0_uart0";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	/* Keep AW9523B LED expander out of reset */
+	aw9523_reset_hog {
+		gpio-hog;
+		gpios = <32 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "aw9523-reset";
+	};
+
+	/* TODO: verify FM160-EAU (SDX62) power/reset/forceboot polarity before enabling hogs */
+	ap2mdm_hog {
+		gpio-hog;
+		gpios = <27 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "ap2mdm-status";
+	};
+};
+
+/*
+ * Q6 / WCSS multi-PD boot-args verbatim from stock gx3000-stock.dts line 1024:
+ *   <0x01 0x04 0x03 0x0f 0x00 0x00> -> PCIe, length=4, user PD 3 (wifi2), reset GPIO 15
+ */
+&q6v5_wcss {
+	boot-args = <0x1 0x4 0x3 15 0x0 0x0>;
+};
+
+/* Integrated IPQ5018 2.4 GHz radio (userpd1, bdwlan.b23) */
+&wifi {
+	status = "okay";
+
+	qcom,rproc = <&q6v5_wcss>;
+	qcom,calibration-variant = "Intelbras-GX3000";
+	qcom,ath11k-fw-memory-mode = <2>;
+
+	nvmem-cells = <&caldata_ipq5018>, <&macaddr_wifi0 0>;
+	nvmem-cell-names = "calibration", "mac-address";
+};
+
+/* External QCN6122 5 GHz radio (userpd3 / wifi2@b00b040, bdwlan.b50) */
+&wifi2 {
+	status = "okay";
+
+	qcom,rproc = <&q6v5_wcss>;
+	qcom,calibration-variant = "Intelbras-GX3000";
+	qcom,ath11k-fw-memory-mode = <2>;
+
+	memory-region = <&q6_region_qcn6122_2>, <&q6_region_ipq5018>, <&m3_dump_qcn6122_2>;
+	memory-region-names = "q6-region", "m3-region", "m3-dump";
+
+	nvmem-cells = <&caldata_qcn6122>, <&macaddr_wifi1 0>;
+	nvmem-cell-names = "calibration", "mac-address";
+};

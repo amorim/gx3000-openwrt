@@ -1,0 +1,19 @@
+# Private MTD backups, calibration blobs & build outputs (NEVER commit)
+dump/mtd-backup/
+dump/firmware/
+dump/mtd*.bin
+dump/art*
+dump/factory*
+dump/caldata*
+dump/*.dtb
+dump/*.img
+dump/*.tar.gz
+*.bin
+*.itb
+*.ubi
+*.squashfs
+*.tar.gz
+*.ko
+patches/*.ps1
+build/
+openwrt/

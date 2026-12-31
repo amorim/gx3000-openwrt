@@ -1,0 +1,144 @@
+--- /root/openwrt-gx3000/src/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh.orig	2026-12-31 11:43:07.478242247 -0300
++++ /root/openwrt-gx3000/src/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh	2026-12-31 11:47:33.736646767 -0300
+@@ -98,8 +98,13 @@
+ 	}
+ 
+ 	devname="$(basename "$device")"
+-	devpath="$(readlink -f /sys/class/usbmisc/$devname/device/)"
+-	ifname="$( ls "$devpath"/net )"
++	if [ -e "/sys/class/usbmisc/$devname/device" ]; then
++		devpath="$(readlink -f /sys/class/usbmisc/$devname/device/)"
++		ifname="$(ls "$devpath"/net 2>/dev/null)"
++	elif [ -e "/sys/class/wwan/$devname" ]; then
++		ifname="mhi_hwip0"
++		[ -d /sys/class/net/mhi_hwip0 ] || ifname="$(ls /sys/class/net/ 2>/dev/null | grep -m1 "^mhi_hwip")"
++	fi
+ 	[ -n "$ifname" ] || {
+ 		echo "The interface could not be found."
+ 		proto_notify_error "$interface" NO_IFACE
+@@ -132,12 +137,23 @@
+ 	# Check if UIM application is stuck in illegal state
+ 	local uim_state_timeout=0
+ 	while true; do
+-		json_load "$(uqmi -s -d "$device" -t 2000 --uim-get-sim-state)"
++		json_load "$(uqmi -s -d "$device" -t 2000 --uim-get-sim-state 2>/dev/null)"
+ 		json_get_var card_application_state card_application_state
++		json_get_var pin1_status pin1_status
+ 
+ 		# SIM card is either completely absent or state is labeled as illegal
+ 		# Try to power-cycle the SIM card to recover from this state
+-		if [ -z "$card_application_state" -o "$card_application_state" = "illegal" ]; then
++		if [ -z "$card_application_state" ] || [ "$card_application_state" = "detected" ] || [ "$pin1_status" = "not_initialized" ]; then
++			if [ "$uim_state_timeout" -lt "$timeout" ] || [ "$timeout" = "0" ]; then
++				let uim_state_timeout++
++				sleep 2
++				continue
++			fi
++			echo "SIM state unavailable"
++			proto_notify_error "$interface" SIM_ILLEGAL_STATE
++			proto_block_restart "$interface"
++			return 1
++		elif [ "$card_application_state" = "illegal" ]; then
+ 			echo "SIM in illegal state - Power-cycling SIM"
+ 
+ 			# Try to reset SIM application
+@@ -254,21 +270,23 @@
+ 	# Go online
+ 	uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
+ 
+-	# Set IP format
+-	uqmi -s -d "$device" -t 1000 --set-data-format 802.3 > /dev/null 2>&1
+-	uqmi -s -d "$device" -t 1000 --wda-set-data-format 802.3 > /dev/null 2>&1
+-	json_load "$(uqmi -s -d "$device" -t 1000 --wda-get-data-format)"
+-	json_get_var dataformat link-layer-protocol
++	# Set IP format (skip for PCIe MHI wwan, which is always raw-ip)
++	if [ ! -e "/sys/class/wwan/$devname" ]; then
++		uqmi -s -d "$device" -t 1000 --set-data-format 802.3 > /dev/null 2>&1
++		uqmi -s -d "$device" -t 1000 --wda-set-data-format 802.3 > /dev/null 2>&1
++		json_load "$(uqmi -s -d "$device" -t 1000 --wda-get-data-format)"
++		json_get_var dataformat link-layer-protocol
+ 
+-	if [ "$dataformat" = "raw-ip" ]; then
++		if [ "$dataformat" = "raw-ip" ]; then
+ 
+-		[ -f /sys/class/net/$ifname/qmi/raw_ip ] || {
+-			echo "Device only supports raw-ip mode but is missing this required driver attribute: /sys/class/net/$ifname/qmi/raw_ip"
+-			return 1
+-		}
++			[ -f /sys/class/net/$ifname/qmi/raw_ip ] || {
++				echo "Device only supports raw-ip mode but is missing this required driver attribute: /sys/class/net/$ifname/qmi/raw_ip"
++				return 1
++			}
+ 
+-		echo "Device does not support 802.3 mode. Informing driver of raw-ip only for $ifname .."
+-		echo "Y" > /sys/class/net/$ifname/qmi/raw_ip
++			echo "Device does not support 802.3 mode. Informing driver of raw-ip only for $ifname .."
++			echo "Y" > /sys/class/net/$ifname/qmi/raw_ip
++		fi
+ 	fi
+ 
+ 	uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
+@@ -337,7 +355,7 @@
+ 	profile_pdptype="$pdptype"
+ 	profile_id="${profile:-1}"
+ 	[ "$profile_pdptype" = "ip" ] && profile_pdptype="ipv4"
+-	uqmi -s -d "$device" -t 1000 --modify-profile "3gpp,$profile_id" --apn "$apn" --pdp-type "$profile_pdptype" > /dev/null 2>&1
++	[ -n "$apn" ] && uqmi -s -d "$device" -t 1000 --modify-profile "3gpp,$profile_id" --apn "$apn" --pdp-type "$profile_pdptype" > /dev/null 2>&1
+ 
+ 	if [ "$pdptype" = "ip" ]; then
+ 		[ -z "$autoconnect" ] && autoconnect=1
+@@ -356,13 +374,14 @@
+ 
+ 		uqmi -s -d "$device" -t 1000 --set-client-id wds,"$cid_4" --set-ip-family ipv4 > /dev/null 2>&1
+ 
+-		pdh_4=$(uqmi -s -d "$device" -t 5000 --set-client-id wds,"$cid_4" \
++		pdh_4=$(uqmi -s -d "$device" -t 10000 --set-client-id wds,"$cid_4" \
+ 			--start-network \
+ 			${apn:+--apn $apn} \
+ 			${profile:+--profile $profile} \
+ 			${auth:+--auth-type $auth} \
+ 			${username:+--username $username} \
+ 			${password:+--password $password} \
++			--ip-family ipv4 \
+ 			${autoconnect:+--autoconnect})
+ 
+ 		# pdh_4 is a numeric value on success
+@@ -386,6 +405,7 @@
+ 	[ "$pdptype" = "ipv6" -o "$pdptype" = "ipv4v6" ] && {
+ 		cid_6=$(uqmi -s -d "$device" -t 1000 --get-client-id wds)
+ 		if ! [ "$cid_6" -eq "$cid_6" ] 2> /dev/null; then
++			[ -n "$pdh_4" ] && qmi_wds_stop "$cid_4" "$pdh_4"
+ 			echo "Unable to obtain client ID"
+ 			proto_notify_error "$interface" NO_CID
+ 			return 1
+@@ -396,18 +416,20 @@
+ 		: "${v6apn:=${apn}}"
+ 		: "${v6profile:=${profile}}"
+ 
+-		pdh_6=$(uqmi -s -d "$device" -t 5000 --set-client-id wds,"$cid_6" \
++		pdh_6=$(uqmi -s -d "$device" -t 10000 --set-client-id wds,"$cid_6" \
+ 			--start-network \
+ 			${v6apn:+--apn $v6apn} \
+ 			${v6profile:+--profile $v6profile} \
+ 			${auth:+--auth-type $auth} \
+ 			${username:+--username $username} \
+ 			${password:+--password $password} \
++			--ip-family ipv6 \
+ 			${autoconnect:+--autoconnect})
+ 
+ 		# pdh_6 is a numeric value on success
+ 		if ! [ "$pdh_6" -eq "$pdh_6" ] 2> /dev/null; then
+ 			echo "Unable to connect IPv6"
++			[ -n "$pdh_4" ] && qmi_wds_stop "$cid_4" "$pdh_4"
+ 			uqmi -s -d "$device" -t 1000 --set-client-id wds,"$cid_6" --release-client-id wds > /dev/null 2>&1
+ 			proto_notify_error "$interface" CALL_FAILED
+ 			return 1
+@@ -495,7 +517,7 @@
+ 			proto_init_update "$ifname" 1
+ 			proto_set_keep 1
+ 			proto_add_ipv4_address "$ip_4" "$subnet_4"
+-			proto_add_ipv4_route "$gateway_4" "128"
++			proto_add_ipv4_route "$gateway_4" "32"
+ 			[ "$defaultroute" = 0 ] || proto_add_ipv4_route "0.0.0.0" 0 "$gateway_4"
+ 			proto_add_dns_server "$dns1_4"
+ 			proto_add_dns_server "$dns2_4"

@@ -1,0 +1,11 @@
+--- /root/openwrt-gx3000/src/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network.orig	2026-12-31 12:20:36.911202228 -0300
++++ /root/openwrt-gx3000/src/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network	2026-12-31 12:20:36.921201549 -0300
+@@ -29,7 +29,7 @@
+ 		ucidef_set_interfaces_lan_wan "lan2 lan3 lan4" "wan"
+ 		;;
+ 	intelbras,gx3000)
+-		ucidef_set_interface_lan "lan1 lan2"
++		ucidef_set_interfaces_lan_wan "lan2" "lan1"
+ 		ucidef_set_network_device_conduit "lan1" "eth0"
+ 		ucidef_set_network_device_conduit "lan2" "eth1"
+ 		;;

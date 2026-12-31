@@ -1,0 +1,399 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/*
+ * Intelbras GX3000 (Qualcomm IPQ5018/AP-MP03.6-C1, rev 1.1)
+ * 256 MiB SPI-NAND, QCA8337N (0x1302) switch, IPQ5018 2.4 GHz + QCN6122 5 GHz (userpd3),
+ * Fibocom FM160-EAU (Snapdragon X62) on PCIe1 (0x80000000, MHI).
+ */
+
+/dts-v1/;
+
+#include "ipq5018.dtsi"
+#include "ipq5018-ess.dtsi"
+#include "ipq5018-nss.dtsi"
+#include "ipq5018-qcn6122.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "Intelbras GX3000";
+	compatible = "intelbras,gx3000", "qcom,ipq5018";
+
+	aliases {
+		ethernet0 = &gmac0;
+		ethernet1 = &gmac1;
+		label-mac-device = &gmac0;
+		serial0 = &blsp1_uart1;
+	};
+
+	chosen {
+		bootargs-append = " root=/dev/ubiblock0_1 swiotlb=1 coherent_pool=2M";
+		stdout-path = "serial0:115200n8";
+	};
+
+	keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&button_pins>;
+		pinctrl-names = "default";
+
+		button-wps {
+			label = "wps";
+			gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+			debounce-interval = <60>;
+		};
+
+		button-reset {
+			label = "reset";
+			gpios = <&tlmm 40 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+			debounce-interval = <60>;
+		};
+	};
+
+	/*
+	 * Stock memory layout for QCN6122 userpd3 (wifi2@b00b040):
+	 *   q6_qcn6122_data2@4ed00000  0x1000000 (16 MiB)
+	 *   m3_dump_qcn6122_2@4fd00000 0x0100000 (1 MiB)
+	 */
+	reserved-memory {
+		q6_region_qcn6122_2: q6-region-qcn6122-2@4ed00000 {
+			reg = <0x0 0x4ed00000 0x0 0x1000000>;
+			no-map;
+		};
+
+		m3_dump_qcn6122_2: m3-dump-qcn6122-2@4fd00000 {
+			reg = <0x0 0x4fd00000 0x0 0x100000>;
+			no-map;
+		};
+	};
+};
+
+&sleep_clk {
+	clock-frequency = <32000>;
+};
+
+&xo_board_clk {
+	clock-div = <4>;
+	clock-mult = <1>;
+};
+
+&blsp1_uart1 {
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&prng {
+	status = "okay";
+};
+
+&qfprom {
+	status = "okay";
+};
+
+&cmn_pll {
+	status = "okay";
+};
+
+&qpic_bam {
+	status = "okay";
+};
+
+&qpic_nand {
+	pinctrl-0 = <&qpic_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	nand@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		nand-ecc-engine = <&qpic_nand>;
+		nand-bus-width = <8>;
+
+		partitions {
+			compatible = "qcom,smem-part";
+
+			partition-0-art {
+				label = "0:art";
+				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					macaddr_gmac0: macaddr@0 {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+						reg = <0x0 0x6>;
+					};
+
+					macaddr_gmac1: macaddr@6 {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+						reg = <0x6 0x6>;
+					};
+
+					macaddr_wifi0: macaddr@c {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+						reg = <0xc 0x6>;
+					};
+
+					macaddr_wifi1: macaddr@12 {
+						compatible = "mac-base";
+						#nvmem-cell-cells = <1>;
+						reg = <0x12 0x6>;
+					};
+				};
+			};
+		};
+	};
+};
+
+/*
+ * Ethernet (verified from stock DTB + ssdk_sh):
+ *   GMAC0 (eth0) -> internal GE PHY (mdio@88000, addr 7) -> RJ45 port 1 (lan1)
+ *   GMAC1 (eth1) -> UNIPHY0 SGMII -> QCA8337N (0x1302) on mdio@90000 (reset GPIO 39)
+ *                   port 2 (switch_lan_bmp = 0x04, PHY addr 1) -> RJ45 port 2 (lan2)
+ */
+&uniphy0 {
+	assigned-clocks = <&uniphy0 UNIPHY_CLK_REF>;
+	assigned-clock-rates = <UNIPHY_REFCLK_25MHZ>;
+	status = "okay";
+};
+
+&gmac0 {
+	label = "lan1";
+	nvmem-cells = <&macaddr_gmac0 0>;
+	nvmem-cell-names = "mac-address";
+	status = "okay";
+};
+
+&gmac1 {
+	phy-mode = "sgmii";
+	nvmem-cells = <&macaddr_gmac1 0>;
+	nvmem-cell-names = "mac-address";
+	status = "okay";
+
+	fixed-link {
+		speed = <1000>;
+		full-duplex;
+	};
+};
+
+&mdio0 {
+	status = "okay";
+};
+
+&ge_phy {
+	qcom,dac-preset-short-cable;
+};
+
+&mdio1 {
+	pinctrl-0 = <&mdio1_pins>;
+	pinctrl-names = "default";
+	reset-gpios = <&tlmm 39 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	qca8337_1: ethernet-phy@1 {
+		reg = <1>;
+	};
+
+	switch0: ethernet-switch@11 {
+		compatible = "qca,qca8337";
+		reg = <17>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ethernet-ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			switch0cpu: ethernet-port@0 {
+				reg = <0>;
+				label = "cpu";
+				phy-mode = "sgmii";
+				ethernet = <&gmac1>;
+				qca,sgmii-enable-pll;
+
+				fixed-link {
+					speed = <1000>;
+					full-duplex;
+				};
+			};
+
+			ethernet-port@2 {
+				reg = <2>;
+				label = "lan2";
+				phy-handle = <&qca8337_1>;
+			};
+		};
+	};
+};
+
+/*
+ * PCIe bank assignment (verified against stock gx3000-stock.dts):
+ *   wifi2 (QCN6122, 0x0b00b040) uses bank 1 (v2m1) -> remove from generic MSI pool.
+ *   pcie1 (FM160-EAU, 0x80000000, qcom,msi-gicm-addr 0xb00a040) uses bank 0 (v2m0).
+ */
+&v2m1 {
+	/delete-property/ msi-controller;
+};
+
+&pcie1_phy {
+	status = "okay";
+};
+
+&pcie1 {
+	msi-map = <0x0 &v2m0 0x0 0xff8>;
+	perst-gpios = <&tlmm 18 GPIO_ACTIVE_LOW>;
+	status = "okay";
+};
+
+&watchdog {
+	status = "okay";
+	timeout-sec = <30>;
+};
+
+&tlmm {
+	mdio1_pins: mdio-state {
+		mdc-pins {
+			pins = "gpio36";
+			function = "mdc";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		mdio-pins {
+			pins = "gpio37";
+			function = "mdio";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+
+	button_pins: button-state {
+		pins = "gpio38", "gpio40";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
+
+	qpic_pins: qpic-state {
+		clock-pins {
+			pins = "gpio9";
+			function = "qspi_clk";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		cs-pins {
+			pins = "gpio8";
+			function = "qspi_cs";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		data-pins {
+			pins = "gpio4", "gpio5", "gpio6", "gpio7";
+			function = "qspi_data";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	serial_0_pins: uart0-state {
+		rx-pins {
+			pins = "gpio20";
+			function = "blsp0_uart0";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		tx-pins {
+			pins = "gpio21";
+			function = "blsp0_uart0";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	/*
+	 * Fibocom FM160-EAU (SDX62) control lines — keep powered, reset released,
+	 * and forceboot (EDL 9008) deasserted.
+	 */
+	/*
+	 * Raw physical levels verified from disassembled stock sdx62_power_probe():
+	 *   GPIO 3  (power)     = 1 (HIGH = powered ON)
+	 *   GPIO 43 (reset)     = 0 (LOW  = reset released)
+	 *   GPIO 45 (forceboot) = 1 (HIGH = normal boot, NOT EDL)
+	 */
+	modem-power-hog {
+		gpio-hog;
+		gpios = <3 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "sdx62-power";
+	};
+
+	modem-reset-hog {
+		gpio-hog;
+		gpios = <43 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "sdx62-reset";
+	};
+
+	modem-forceboot-hog {
+		gpio-hog;
+		gpios = <45 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "sdx62-forceboot";
+	};
+
+	ap2mdm-hog {
+		gpio-hog;
+		gpios = <27 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "ap2mdm-status";
+	};
+
+	aw9523-reset-hog {
+		gpio-hog;
+		gpios = <32 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "aw9523-reset";
+	};
+};
+
+/*
+ * Stock boot-args: <0x01 0x04 0x03 0x0f 0x00 0x00>
+ * PCIe0 (QCN6122), payload len=4, user PD 3 (wifi2), reset GPIO 15.
+ */
+&q6v5_wcss {
+	boot-args = <0x1 4 3 15 0 0>;
+	status = "okay";
+};
+
+/* Integrated IPQ5018 2.4 GHz radio (userpd1, bdwlan.b23) */
+&wifi {
+	status = "okay";
+
+	qcom,rproc = <&q6v5_wcss>;
+	qcom,ath11k-calibration-variant = "Intelbras-GX3000";
+	qcom,ath11k-fw-memory-mode = <2>;
+	ieee80211-freq-limit = <2400000 2483000>;
+};
+
+/* External QCN6122 5 GHz radio (userpd3 / wifi2@b00b040, bdwlan.b50) */
+&wifi2 {
+	status = "okay";
+
+	qcom,rproc = <&q6v5_wcss>;
+	qcom,ath11k-calibration-variant = "Intelbras-GX3000";
+	qcom,ath11k-fw-memory-mode = <2>;
+
+	memory-region = <&q6_region_qcn6122_2>, <&q6_region_ipq5018>, <&m3_dump_qcn6122_2>;
+	memory-region-names = "q6-region", "m3-region", "m3-dump";
+};

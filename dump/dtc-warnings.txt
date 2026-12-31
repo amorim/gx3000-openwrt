@@ -1,0 +1,122 @@
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi3@f00000/mhi_channels/mhi_chan@0:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi3@f00000/mhi_channels/mhi_chan@1:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi3@f00000/mhi_channels/mhi_chan@4:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi3@f00000/mhi_channels/mhi_chan@5:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi3@f00000/mhi_channels/mhi_chan@20:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi3@f00000/mhi_channels/mhi_chan@21:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi4@f00000/mhi_channels/mhi_chan@0:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi4@f00000/mhi_channels/mhi_chan@1:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi4@f00000/mhi_channels/mhi_chan@4:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi4@f00000/mhi_channels/mhi_chan@5:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi4@f00000/mhi_channels/mhi_chan@20:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/wifi4@f00000/mhi_channels/mhi_chan@21:reg: property has invalid length (4 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/interrupt-controller@b000000/v2m@0:reg: property has invalid length (8 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/interrupt-controller@b000000/v2m@1000:reg: property has invalid length (8 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/mdio@88000/ethernet-phy@0:reg: property has invalid length (4 bytes) (#address-cells == 1, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/mdio@90000/ethernet-phy@0:reg: property has invalid length (4 bytes) (#address-cells == 1, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/ess-instance/ess-switch@0x39c00000:reg: property has invalid length (8 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0:reg: property has invalid length (20 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (reg_format): /soc/pci@a0000000/pcie_x2_rp/qcom,mhi@1:reg: property has invalid length (20 bytes) (#address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (ranges_format): /soc/interrupt-controller@b000000:ranges: "ranges" property has invalid length (12 bytes) (parent #address-cells == 1, child #address-cells == 2, #size-cells == 1)
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /memory: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /reserved-memory/tzapp@4a400000: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/wifi3@f00000: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/wifi3@f00000/mhi_events/mhi_event@0: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/wifi3@f00000/mhi_events/mhi_event@1: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/wifi4@f00000: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/wifi4@f00000/mhi_events/mhi_event@0: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/wifi4@f00000/mhi_events/mhi_event@1: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pwm: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/ess-instance/ess-switch@0x39c00000/qcom,port_phyinfo/port@0: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/ess-instance/ess-switch@0x39c00000/qcom,port_phyinfo/port@1: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/ess-instance/ess-switch@0x39c00000/led_source@0: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/ess-instance/ess-switch1@1: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/ess-instance/ess-switch1@1/qcom,port_phyinfo/port@0: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/nss-common: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/qcom,nss_crypto/ce5_node: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/hwlock@1905000: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/qcom,smem@4AB00000: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/mailbox@b111000: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/wifi1@c000000: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/wifi2@c000000: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/qcom,diag@0: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@1: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@2: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@3: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@4: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@5: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@6: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@7: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@8: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@9: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@10: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@11: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@12: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0/mhi_events/mhi_event@13: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pci@a0000000/pcie_x2_rp: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/qcom,test@0: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/qcom,msm-eud: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/pcm_lb@0: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/dp1: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/dp2: node has a reg or ranges property, but no unit name
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/gpio_keys/button@1: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_vs_reg): /soc/gpio_keys/button@2: node has a unit name, but no reg or ranges property
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unit_address_format): /soc/ess-instance/ess-switch@0x39c00000: unit name should not have leading "0x"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (pci_device_reg): Failed prerequisite 'reg_format'
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (pci_device_bus_num): Failed prerequisite 'reg_format'
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (simple_bus_reg): Failed prerequisite 'reg_format'
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (i2c_bus_reg): Failed prerequisite 'reg_format'
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (spi_bus_reg): Failed prerequisite 'reg_format'
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@0: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@0: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@1: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@1: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@4: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@4: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@5: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@5: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@20: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@20: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@21: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi3@f00000/mhi_channels/mhi_chan@21: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@0: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@0: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@1: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@1: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@4: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@4: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@5: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@5: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@20: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@20: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@21: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/wifi4@f00000/mhi_channels/mhi_chan@21: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/interrupt-controller@b000000/v2m@0: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/interrupt-controller@b000000/v2m@0: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/interrupt-controller@b000000/v2m@1000: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/interrupt-controller@b000000/v2m@1000: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/ess-instance/ess-switch@0x39c00000: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/ess-instance/ess-switch@0x39c00000: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/pci@80000000/pcie_x1_rp/qcom,mhi@0: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/pci@a0000000/pcie_x2_rp/qcom,mhi@1: Relying on default #address-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_default_addr_size): /soc/pci@a0000000/pcie_x2_rp/qcom,mhi@1: Relying on default #size-cells value
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (avoid_unnecessary_addr_size): Failed prerequisite 'avoid_default_addr_size'
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (unique_unit_address): Failed prerequisite 'avoid_default_addr_size'
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (alias_paths): /soc/pci@80000000/pcie_x1_rp/aliases: aliases property name must include only lowercase and '-'
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/replicator@6046000/ports/port@1: graph node unit address error, expected "0"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/tmc@6047000/ports/port@1: graph node unit address error, expected "0"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6041000/ports/port@1: graph node unit address error, expected "3"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6041000/ports/port@2: graph node unit address error, expected "4"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6041000/ports/port@3: graph node unit address error, expected "5"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6041000/ports/port@4: graph node unit address error, expected "6"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6041000/ports/port@5: graph node unit address error, expected "7"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6041000/ports/port@6: graph node unit address error, expected "0"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6100000/ports/port@1: graph node unit address error, expected "2"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6120000/ports/port@1: graph node unit address error, expected "3"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@6130000/ports/port@1: graph node unit address error, expected "6"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@61a1000/ports/port@1: graph node unit address error, expected "0"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/funnel@61a1000/ports/port@2: graph node unit address error, expected "1"
+/mnt/d/projs/gx3000-openwrt/dts/gx3000-stock.dts: Warning (graph_port): /soc/tpda@6004000/ports/port@1: graph node unit address error, expected "0"

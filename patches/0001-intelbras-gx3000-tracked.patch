@@ -1,0 +1,137 @@
+diff --git a/package/firmware/ath11k-firmware/Makefile b/package/firmware/ath11k-firmware/Makefile
+index d8bbbc1..898fa02 100644
+--- a/package/firmware/ath11k-firmware/Makefile
++++ b/package/firmware/ath11k-firmware/Makefile
+@@ -10,7 +10,7 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=ath11k-firmware
+ PKG_SOURCE_DATE:=2024-10-14
+ PKG_SOURCE_VERSION:=15f050122da5ef5bef2cc8c7c19dfb7f98060a49
+-PKG_MIRROR_HASH:=e7a89d1570f32552ade539376181494724b5eafb31d00451ff2dcf5a2922a0cb
++PKG_MIRROR_HASH:=16f6090f823cf6cd62e6eb6f82a34cfe6b8e85d6b6e8ebae75bb6e0abdd151a3
+ PKG_RELEASE:=2
+ 
+ PKG_SOURCE_PROTO:=git
+diff --git a/package/firmware/ipq-wifi/Makefile b/package/firmware/ipq-wifi/Makefile
+index 2509bd3..e309904 100644
+--- a/package/firmware/ipq-wifi/Makefile
++++ b/package/firmware/ipq-wifi/Makefile
+@@ -61,6 +61,7 @@ ALLWIFIBOARDS:= \
+ 	glinet_gl-axt1800 \
+ 	glinet_gl-b3000 \
+ 	glinet_gl-x2000 \
++	intelbras_gx3000 \
+ 	h3c_magic-bx54-eu \
+ 	h3c_magic-nx30 \
+ 	h3c_magic-nx54 \
+@@ -303,6 +304,7 @@ $(eval $(call generate-ipq-wifi-package,glinet_gl-ax1800,GL.iNet GL-AX1800))
+ $(eval $(call generate-ipq-wifi-package,glinet_gl-axt1800,GL.iNet GL-AXT1800))
+ $(eval $(call generate-ipq-wifi-package,glinet_gl-b3000,GL.iNet GL-B3000))
+ $(eval $(call generate-ipq-wifi-package,glinet_gl-x2000,GL.iNet GL-X2000))
++$(eval $(call generate-ipq-wifi-package,intelbras_gx3000,Intelbras GX3000))
+ $(eval $(call generate-ipq-wifi-package,h3c_magic-bx54-eu,H3C Magic BX54 EU))
+ $(eval $(call generate-ipq-wifi-package,h3c_magic-nx30,H3C Magic NX30))
+ $(eval $(call generate-ipq-wifi-package,h3c_magic-nx54,H3C Magic NX54))
+diff --git a/target/linux/qualcommax/image/ipq50xx.mk b/target/linux/qualcommax/image/ipq50xx.mk
+index e435e2c..07dd218 100644
+--- a/target/linux/qualcommax/image/ipq50xx.mk
++++ b/target/linux/qualcommax/image/ipq50xx.mk
+@@ -1103,3 +1103,30 @@ define Device/zyxel_scr50axe
+ 		ipq-wifi-zyxel_scr50axe
+ endef
+ TARGET_DEVICES += zyxel_scr50axe
++
++define Device/intelbras_gx3000
++	$(call Device/FitImage)
++	$(call Device/UbiFit)
++	DEVICE_VENDOR := Intelbras
++	DEVICE_MODEL := GX3000
++	SOC := ipq5018
++	KERNEL_IN_UBI := 1
++	BLOCKSIZE := 128k
++	PAGESIZE := 2048
++	SUBPAGESIZE := 2048
++	VID_HDR_OFFSET := 2048
++	IMAGE_SIZE := 59392k
++	NAND_SIZE := 256m
++	DEVICE_DTS_CONFIG := config@mp03.6-c1
++	DEVICE_PACKAGES := \
++		ath11k-firmware-ipq5018-qcn6122 \
++		ipq-wifi-intelbras_gx3000 \
++		zram-swap \
++		kmod-mhi-pci-generic \
++		kmod-mhi-net \
++		kmod-mhi-wwan-ctrl \
++		kmod-mhi-wwan-mbim \
++		uqmi \
++		umbim
++endef
++TARGET_DEVICES += intelbras_gx3000
+diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network b/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
+index 6cf8f0d..9ee8789 100644
+--- a/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
++++ b/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/02_network
+@@ -28,6 +28,11 @@ ipq50xx_setup_interfaces()
+ 	ruijie,rg-ma3063)
+ 		ucidef_set_interfaces_lan_wan "lan2 lan3 lan4" "wan"
+ 		;;
++	intelbras,gx3000)
++		ucidef_set_interface_lan "lan1 lan2"
++		ucidef_set_network_device_conduit "lan1" "eth0"
++		ucidef_set_network_device_conduit "lan2" "eth1"
++		;;
+ 	glinet,gl-x2000)
+ 		ucidef_set_interfaces_lan_wan "lan" "wan"
+ 		;;
+diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata b/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
+index 5d32ecb..12ce973 100644
+--- a/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
++++ b/target/linux/qualcommax/ipq50xx/base-files/etc/hotplug.d/firmware/11-ath11k-caldata
+@@ -47,6 +47,11 @@ case "$FIRMWARE" in
+ 		ath11k_patch_mac $wlan_mac 0
+ 		ath11k_set_macflag
+ 		;;
++	intelbras,gx3000)
++		caldata_extract "0:art" 0x1000 0x20000
++		ath11k_patch_mac $(mtd_get_mac_binary "0:art" 0xc) 0
++		ath11k_set_macflag
++		;;
+ 	glinet,gl-b3000)
+ 		caldata_extract "0:art" 0x1000 0x20000
+ 		ath11k_patch_mac $(macaddr_add $(get_mac_label_dt) 3) 0
+@@ -303,6 +308,11 @@ case "$FIRMWARE" in
+ 	;;
+ "ath11k/QCN6122/hw1.0/cal-ahb-b00b040.wifi.bin")
+ 	case "$board" in
++	intelbras,gx3000)
++		caldata_extract "0:art" 0x26800 0x20000
++		ath11k_patch_mac $(mtd_get_mac_binary "0:art" 0x12) 0
++		ath11k_set_macflag
++		;;
+ 	glinet,gl-x2000)
+ 		caldata_extract "0:art" 0x26800 0x20000
+ 		ath11k_patch_mac $(macaddr_add $(mtd_get_mac_binary "0:art" 0x6) 3) 0
+diff --git a/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh b/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh
+index 9e063db..90d4587 100644
+--- a/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh
++++ b/target/linux/qualcommax/ipq50xx/base-files/lib/upgrade/platform.sh
+@@ -660,6 +660,7 @@ platform_do_upgrade() {
+ 		nand_do_upgrade "$1"
+ 		;;
+ 	netgear,wax630e|\
++	intelbras,gx3000|\
+ 	xunison,exigo-hub-d50-5g|\
+ 	yuncore,ax830|\
+ 	yuncore,ax850|\
+diff --git a/tools/gnulib/Makefile b/tools/gnulib/Makefile
+index e506cdb..5c7e242 100644
+--- a/tools/gnulib/Makefile
++++ b/tools/gnulib/Makefile
+@@ -6,7 +6,7 @@ PKG_CPE_ID:=cpe:/a:gnu:$(PKG_NAME)
+ PKG_SOURCE_URL=git://git.git.savannah.gnu.org/$(PKG_NAME).git
+ PKG_SOURCE_DATE:=2026-07-04
+ PKG_SOURCE_VERSION:=b22f5a3037712a3c957a03071ce0b219cef4d65b# # stable-202507
+-PKG_MIRROR_HASH:=d1423a784794e3e08bd03b397544821ece257aa748566386bd97219d1edf98d5
++PKG_MIRROR_HASH:=efa67d6fb3544206b8f700131ca3410c8607d8867862545b4d920e15a657b9cb
+ 
+ include $(INCLUDE_DIR)/host-build.mk
+ 

@@ -1,0 +1,8 @@
+* text=auto
+*.sh text eol=lf
+*.patch text eol=lf
+*.dts text eol=lf
+*.dtsi text eol=lf
+patches/gx3000-qmi-hold text eol=lf
+patches/gx3000-modem-pcie text eol=lf
+patches/01-gx3000-mhi-pm text eol=lf
