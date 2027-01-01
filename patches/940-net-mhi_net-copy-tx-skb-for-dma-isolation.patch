@@ -1,0 +1,43 @@
+From: Intelbras GX3000 OpenWrt port
+Subject: [PATCH] net: mhi_net: copy TX skb for DMA buffer isolation
+
+On IPQ5018 + QCN6122 with ath11k NSS offload, ECM, and nss_rmnet_rx,
+high-speed Wi-Fi speedtests crash the Fibocom FM160-EAU (SDX62) modem
+firmware (mhi-pci-generic: firmware crashed (6) / MHI_CB_SYS_ERROR,
+dropping to EE: SECONDARY BOOTLOADER), whereas Ethernet speedtests on
+the same ECM + nss_rmnet_rx path pass reliably up to 710+ Mbps.
+
+mhi_ndo_xmit() passes skb->data directly to mhi_queue_skb() for
+dma_map_single(skb->data, skb->len) without checking skb_is_nonlinear()
+or isolating against upstream buffer reuse/mutation. Copying each TX
+skb into a fresh linear buffer via skb_copy(skb, GFP_ATOMIC) before
+mhi_queue_skb() completely eliminates the crash under sustained Wi-Fi
+5G speedtests (>4.8 GB RX / 487 MB TX, 0 errors, 0 drops).
+---
+--- a/drivers/net/mhi_net.c
++++ b/drivers/net/mhi_net.c
+@@ -76,6 +76,24 @@
+ 	struct mhi_device *mdev = mhi_netdev->mdev;
+ 	int err;
+ 
++	/*
++	 * Isolate TX DMA buffers from upstream offload/shared pools (e.g.
++	 * ath11k NSS offload + ECM + nss_rmnet_rx): mhi_queue_skb() maps
++	 * skb->data directly with dma_map_single() for skb->len bytes, so
++	 * any nonlinear or concurrently reused/mutated buffer crashes the
++	 * SDX62/SDX65 modem firmware (MHI_CB_SYS_ERROR) under Wi-Fi load.
++	 */
++	{
++		struct sk_buff *copy = skb_copy(skb, GFP_ATOMIC);
++
++		if (unlikely(!copy)) {
++			dev_kfree_skb_any(skb);
++			goto exit_drop;
++		}
++		dev_consume_skb_any(skb);
++		skb = copy;
++	}
++
+ 	err = mhi_queue_skb(mdev, DMA_TO_DEVICE, skb, skb->len, MHI_EOT);
+ 	if (unlikely(err)) {
+ 		net_err_ratelimited("%s: Failed to queue TX buf (%d)\n",

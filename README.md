@@ -2,8 +2,8 @@
 
 Port do **OpenWrt** para o roteador 5G **Intelbras GX3000**, baseado em **[`kuncy7/openwrt-nss-edma`](https://github.com/kuncy7/openwrt-nss-edma)** (branch `c3po-tag-8021q`, **Linux 6.18.68 AArch64**, aceleração por hardware **Qualcomm NSS 12.5-210** via `stmmac` + DSA + `ath11k` + PCIe MHI `rmnet_rx`).
 
-> **Status: funcionando em produção** — boot frio até conexão 5G NR dual-stack (`mhi_hwip0` + NSS `rmnet_rx`) em **~35 segundos**, sem erros (`M0: 1, M2: 0, M3: 0`).
-> Todos os ajustes de kernel, modem 5G (FM160-EAU), QMI, PM e desativação de `nft_flow_offload` já estão **embutidos diretamente na imagem**. O firmware original da Intelbras permanece intacto no outro slot A/B (`mtd16`), permitindo rollback seguro a qualquer momento.
+> **Status: funcionando em produção** — boot frio até conexão 5G NR dual-stack (`rmnet0` **QMAPv5** em `mhi_hwip0` + NSS `rmnet_rx`) com failover Multi-WAN (`mwan3`), painel Efira-style, `qmodem`, `btop`, temas Bootstrap/Footstrap/Argon, LEDs frontais AW9523B + portas `lan1`/`lan2`, guarda simétrica contra vazamento de IPv6 e correção de crash sob speedtest Wi-Fi.
+> Todos os ajustes de kernel, modem 5G (FM160-EAU), QMAPv5, QMI, PM, LEDs e desativação de `nft_flow_offload` já estão **embutidos diretamente na imagem**. O firmware original da Intelbras permanece intacto no outro slot A/B (`mtd16`), permitindo rollback seguro a qualquer momento.
 
 > **Nota:** em versões futuras serão adicionados mais pacotes por padrão na imagem.
 
@@ -17,9 +17,11 @@ Port do **OpenWrt** para o roteador 5G **Intelbras GX3000**, baseado em **[`kunc
 | **LAN / Gerenciamento** | `br-lan` em **`192.168.1.1/24`** (padrão da imagem), `lan1` (`eth0` PHY GE interno) + `lan2@eth1` (`QCA8337N` `0x1302` porta 2) |
 | **Wi-Fi 6** | `phy0` (IPQ5018 2,4 GHz, `if_num 203`) + `phy1` (`QCN6122` 5 GHz **`userpd3`/`wifi2@b00b040`**, `if_num 215`, `HE160`) |
 | **Modem 5G** | **Fibocom FM160-EAU (`17cb:0308`, Snapdragon X62)** em `pcie1` (`0001:01:00.0`, `mhi-pci-generic` `qcom-sdx65m`) |
-| **Dados 5G (`wan`)** | Dual-stack **IPv4 + IPv6 (`/64` delegado para `br-lan`)** via `uqmi` em `/dev/wwan0qmi0` → `mhi_hwip0` (**NSS `rmnet_rx`**), testado em Vivo 5G NR `n78` |
-| **Desempenho** | LAN encaminhada (`ECM` + NSS `rmnet_rx`): **351,9 Mbps DL pico** (50 MB IPv4 single-stream, teste de 250 MB sem perdas) / **35,3 Mbps UL** (10 MB) |
-| **Recursos** | `98%` CPU livre, `421 MB` RAM disponível, `205 MB` zram, **`30,1 MiB` `/overlay` (`28,5 MiB` livres)** |
+| **Dados 5G (`wan_5g`)** | Dual-stack **IPv4 + IPv6** via `uqmi` em `/dev/wwan0qmi0` → **`rmnet0` (QMAPv5 `mux_id 1`) sobre `mhi_hwip0` (NSS `rmnet_rx`)**, `rx/tx csum on`, `gro off`, testado em Vivo 5G NR |
+| **Multi-WAN (`mwan3`)** | WAN cabeada (`wan`, métrica `10`) preferida com failover automático para 5G (`wan_5g`, métrica `20`); políticas pré-prontas `prefer_wan`, `prefer_5g`, `wan_only`, `only_5g` e `balanced` + guarda simétrica de IPv6 (`gx3000-sync-ipv6`) |
+| **Interface Web (LuCI)** | Tema padrão **Bootstrap** (com **Footstrap** e **Argon** pré-instalados) + **`luci-app-gx3000-conn` v1.2.0** (painel de conexão estilo Efira, visão compacta no Overview, controle de *band/RAT/PCI lock* e `5G SA`, e configuração do LED RGB) + **`qmodem`** |
+| **Desempenho 5G (Tier 2)** | **698,48 Mbps DL / 106,79 Mbps UL** (pico 6s **801,8 Mbps**, agregação QMAPv5 **10,7×**, `0` falhas em `rmnet_rx`) — equivalente ao firmware original Intelbras (ver [Comparativo de desempenho](#desempenho-5g-tier-2-qmapv5-vs-firmware-original)) |
+| **Utilitários** | `btop`, `ip-full`, `ethtool`, `coreutils-timeout`, `kmod-rmnet` |
 
 ---
 
@@ -27,12 +29,17 @@ Port do **OpenWrt** para o roteador 5G **Intelbras GX3000**, baseado em **[`kunc
 
 Além do suporte completo de placa (DTS, calibração Wi-Fi e NSS 12.5-210), a build inclui diretamente no SquashFS:
 
-- **Kernel com patch `938` (`mhi_pci_generic.ko`):** desativa *burst-mode doorbells* (`brstmode: 0x3` → `0x2`) em `IP_HW0(101)` e define `.no_m3 = true` no SDX62/SDX65 para evitar travamentos de RX e quedas durante ciclos M3.
+- **Kernel com patch `938` (`mhi_pci_generic.ko`, perfil Tier 2 QMAPv5):** desativa *burst-mode doorbells* (`MHI_DB_BRST_DISABLE`) em `IP_HW0(100/101)` com `512` descritores cada, define `.no_m3 = true`, `timeout_ms = 60000`, expõe canais DUN (`32`/`33`, `/dev/wwan0at0`), separa anéis de evento (`ev0=64` CTRL, `ev1/ev2=256` QMI/DUN/DIAG/IPCR, `ev3/ev4=128` IP_SW0, `ev5/ev6=1024` IP_HW0 com **`irq_moderation_ms = 5`**) e define **`MRU=16384`**.
+- **Kernel com patch `939` (`leds-aw9523.ko`):** driver I2C para o controlador frontal Awinic **AW9523B** (`0x5b`: LEDs RGB de status, `5G`, `4G`, `phone`, `wifi` e portas `amber:wan`/`green:wan`).
+- **Kernel com patch `940` (`mhi_net.ko`):** copia cada `sk_buff` de TX com `skb_copy(skb, GFP_ATOMIC)` antes de `mhi_queue_skb()` para isolar os buffers de DMA (detalhes na seção [Correção de crash do modem 5G sob speedtest Wi-Fi](#correção-de-crash-do-modem-5g-sob-speedtest-wi-fi)).
+- **Agregação QMAPv5 (`kmod-rmnet` + `00-gx3000-qmap`):** executa no `add` de `mhi_hwip0` (antes do bind do `nss_rmnet_rx`), carrega `rmnet`, define `mhi_hwip0` em `MTU 16384 up`, cria `rmnet0` (`mux_id 1`, `ingress-deaggregation on`, `ingress-mapv5-checksum on`, `egress-mapv5-checksum on`, `MTU 1500`) e aplica **`ethtool -K rmnet0 rx on tx on gro off`** (evitando bypass de `gro` no `nss_rmnet_rx`).
 - **GPIOs corrigidos do modem SDX62 no DTB:** `power=HIGH`, `reset=LOW`, `forceboot=HIGH` (boot normal, fora de EDL).
 - **`gx3000-qmi-hold` (`S19`) e `gx3000-modem-pcie` (`S20`):** habilitados por padrão para manter `/dev/wwan0qmi0` aberto em `O_WRONLY` (evitando *thrashing* `START`/`RESET`) e realizar *rescan* PCIe no boot se necessário.
 - **`01-gx3000-mhi-pm` (hotplug `wwan`):** trava `power/control=on` e `mhi0` em `M0`.
-- **`/lib/netifd/proto/qmi.sh` adaptado para PCIe MHI:** suporte a `/sys/class/wwan`, espera segura pela inicialização do SIM, pula checagens USB `802.3`/`raw_ip`, preserva o perfil 1 quando `apn` está vazio, usa `--ip-family ipv4`/`ipv6` explícitos e corrige a rota do gateway IPv4 para `/32`.
-- **`/etc/uci-defaults/99_gx3000_defaults`:** pré-configura `network.wan` em QMI dual-stack (`ipv4v6`, perfil `1`, `dhcp=0`, `dhcpv6=0`, `delay=8`, `mtu=1500`) e desativa `nft_flow_offload` no firewall para não conflitar com `qca-nss-ecm` + `rmnet_rx`.
+- **`/lib/netifd/proto/qmi.sh` adaptado para PCIe MHI + QMAPv5:** usa `rmnet0` quando disponível, configura `--wda-set-data-format raw-ip` com QMAPv5 (`32` datagramas / `16384 B` UL+DL), chama `--bind-mux 1 --endpoint-type pcie --endpoint-iface 4` **antes** de `--set-ip-family` para IPv4 e IPv6, preserva o perfil `1` com APN vazia e corrige a rota `/32` do gateway IPv4.
+- **`mwan3` + `17-gx3000-mwan3-ecm` + `gx3000-sync-ipv6`:** habilita `net.ecm.mwan3_enable=1`, faz flush de fluxos ECM nas transições, recupera sessões QMI WDS travadas em `wan_5g` e sincroniza **de forma simétrica** a delegação de prefixo (`network.lan.ip6class`) e o bloqueio de saída IPv6 (`inet gx3000_v6guard` em nftables) para evitar vazamento de IPv6 do link em standby em qualquer direção.
+- **`luci-app-gx3000-conn` (`v1.2.0`) + proteção contra travamento de `uqmi`:** painel de conexão estilo Efira (visão completa e compacta no Overview), seletor de política `mwan3`, controle de *band/RAT/PCI lock* e `5G SA`, controle do LED RGB (`gx3000-ledd`) e `timeout -k 1 3` (GNU `coreutils-timeout`) em todas as chamadas `uqmi` para impedir que um `uqmi` preso em `do_epoll_wait` congele `rpcd`/`uhttpd` (LuCI).
+- **`/etc/uci-defaults/99_gx3000_defaults`:** pré-configura `wan`/`wan6` (métrica `10`/`11`, `lan.ip6class='wan6'`) e `wan_5g` QMI dual-stack (métrica `20`), `mwan3` (`prefer_wan`), `qmodem` em modo gerenciamento, LEDs `lan1`/`lan2`, tema padrão Bootstrap (mantendo Footstrap e Argon) e `flow_offloading=0` no firewall.
 
 ---
 
@@ -50,7 +57,7 @@ Além do suporte completo de placa (DTS, calibração Wi-Fi e NSS 12.5-210), a b
 | **Wi-Fi 5 GHz (`phy1`)** | **QCN6122** (`userpd3`/`wifi2@b00b040`, `bdwlan.b50`, `0:ART` `0x26800`, MAC `0x12`, `q6_qcn6122_data2@4ed00000`) |
 | **Modem 5G** | **Fibocom FM160-EAU (SDX62, `17cb:0308`)** em `pcie1` (`0x80000000`, `v2m0` MSI), `perst=GPIO 18` |
 | **GPIOs do modem** | Níveis físicos verificados no `sdx62_power_probe()` stock: **`GPIO 3` (power) = HIGH (1)**, **`GPIO 43` (reset) = LOW (0)**, **`GPIO 45` (forceboot) = HIGH (1, boot normal)**, `GPIO 27` (`ap2mdm`) = HIGH (1) |
-| **LEDs** | `aw9523b_led` em `i2c@78b7000` addr `0x5b` (ainda não suportado nesta build) |
+| **LEDs** | `aw9523b` em `i2c@78b7000` addr `0x5b` (RGB de status, `5G`/`4G`/`phone`/`wifi` e WAN `amber:wan`/`green:wan`) + LEDs da porta `lan2` via `qca8k` (`90000.mdio-1:01:amber:lan`/`green:lan`). *Obs.:* WAN pisca por software (`ledtrig-netdev`, `50 ms` / `10 Hz`) enquanto LAN usa offload do switch `QCA8337N` (`QCA8K_LED_BLINK_4HZ`, `4 Hz` / `125 ms`), por isso o LED de WAN aparenta ser mais responsivo. |
 | **Botões** | `wps`: GPIO `38` (ativo baixo), `reset`: GPIO `40` (ativo baixo) |
 
 ---
@@ -61,9 +68,9 @@ Build gerada a partir de `kuncy7/openwrt-nss-edma` (`c3po-tag-8021q`, commit `5c
 
 | Arquivo | Tamanho | SHA-256 | Finalidade |
 |---|---:|---|---|
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi` | `17.825.792 B` | `d2df95394b2bd3d6035077f986749df928e13d5372f82b17ad31549728036c46` | **Primeira instalação via SSH (`ubiformat`)** |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-sysupgrade.bin` | `16.804.108 B` | `0c58848caf64c4e34b61a8e5aefdfba513b6c8cd5ab084ce611d5cc77ad228fd` | Atualizações futuras via `sysupgrade` |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-initramfs-uImage.itb` | `16.285.572 B` | `ac9d2bdc9c8127f784212a0b60c06110369f11cb815db35a5ac2e951921bc834` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi` | `23.724.032 B` | `c7c3763e6befdab98cc2987dd247ff44bfa5e69e73fbce42d74a6653e1ff2a48` | **Primeira instalação via SSH (`ubiformat`)** |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-sysupgrade.bin` | `22.518.028 B` | `7b61157261c81d46bc83fb216cd00ac7e7b13cd7e5ebea6b1da000502af359ce` | Atualizações futuras via `sysupgrade` |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-initramfs-uImage.itb` | `22.261.508 B` | `7a95c418638bec797506f120123bd4126a5f7e62c892223bd1d6e290cbe8cb3e` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
 | `SHA256SUMS.txt` | — | — | Lista de hashes SHA-256 para validação |
 
 ---
@@ -106,7 +113,7 @@ No roteador, valide o hash da imagem e confira o layout das partições MTD:
 
 ```sh
 sha256sum /tmp/openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi
-# Esperado: d2df95394b2bd3d6035077f986749df928e13d5372f82b17ad31549728036c46
+# Esperado: c7c3763e6befdab98cc2987dd247ff44bfa5e69e73fbce42d74a6653e1ff2a48
 
 cat /proc/mtd
 ```
@@ -233,26 +240,99 @@ Desligue o roteador da tomada, **segure o botão WPS por mais de 3 segundos** en
 
 ---
 
+## Desempenho 5G: Tier 2 (QMAPv5) vs firmware original
+
+Medições comparativas com **`speedtest.exe -s 8288`** na mesma torre em **EN-DC 5CC** (`B3 15 MHz + n78 100 MHz + B1 20 MHz + B7 20 MHz + B28 10 MHz`), comparando o firmware original Intelbras (kernel `4.4.60`, `rmnet_nss`, `QMAP`) com as otimizações no OpenWrt `6.18.68`:
+
+| Métrica | Stock GX3000 (`QMAP`, `rmnet_nss`) | OpenWrt Baseline (sem QMAP) | Tier 1 (`intmod=5`, `MRU=2048`) | **Tier 2 (`QMAPv5`, `rmnet0`, `csum on`, `gro off`, `MRU=16384`)** |
+|---|---:|---:|---:|---:|
+| **Download / Upload** | `704,77 / 97,43 Mbps` | `652,92 / 73,78 Mbps` | `682,10 / 84,76 Mbps` | **`698,48 / 106,79 Mbps`** |
+| **Pico DL (6s)** | `804,9 Mbps` | `694,5 Mbps` | `725,2 Mbps` | **`801,8 Mbps`** |
+| **Latência (Idle / DL / UL)** | `34,2 / 312 / 92 ms` | `30,1 / 443 / 175 ms` | `35,0 / 474 / 205 ms` | `38,5 / 329 / 195 ms` |
+| **Agregação QMAP** | `9,7×` | `1×` | `1×` | **`10,7×`** |
+| **CPU0 / CPU1 busy** | `94,0% / 93,4%` (`187%`) | `99,5% / 51,0%` (`151%`) | `80,3% / 45,9%` (`126%`) | `96,2% / 80,8%` (`177%`) |
+| **NSS Core 0 (média)** | `30%` | `22%` | `22%` | `47%` |
+| **`rmnet_rx` enqueue failed** | `2.644` | `0–96` | — | **`0`** |
+
+Detalhes importantes do QMAPv5 no FM160-EAU (SDX62):
+- `00-gx3000-qmap` precisa rodar no evento `add` de `mhi_hwip0` (antes do bind do `nss_rmnet_rx`) para que o módulo `rmnet` assuma o `rx_handler` e o `nss_rmnet_rx` se associe a `rmnet0`.
+- O bind de mux via `uqmi` exige `--bind-mux 1 --endpoint-type pcie --endpoint-iface 4` e **precisa ser chamado antes** de `--set-ip-family` (caso contrário o IPv6 retorna `"Policy mismatch"`).
+- `ethtool -K rmnet0 rx on tx on gro off` é essencial para manter o caminho acelerado no NSS (com `gro on`, o tráfego sofre bypass para a pilha da CPU).
+
+---
+
+## Guarda simétrica de IPv6 (`gx3000-sync-ipv6`)
+
+Como o `mwan3` deste setup roteia IPv6 pela tabela `default` e o `odhcpd` delega qualquer prefixo `/64` disponível para `br-lan`, sem controle extra o IPv6 do link em standby vazava (ex.: IPv4 pela WAN cabeada e IPv6 pelo 5G — ou o inverso se a WAN cabeada for dual-stack e o 5G for IPv4-only).
+
+O script [`gx3000-sync-ipv6`](luci-app-gx3000-conn/root/usr/sbin/gx3000-sync-ipv6) (acionado em transições do `mwan3` via `17-gx3000-mwan3-ecm` e ao trocar a política no painel `luci-app-gx3000-conn`) mantém delegação de prefixo e saída IPv6 alinhadas ao link ativo:
+
+- **Link ativo = `wan`** (`wan_only`, `prefer_wan` com `wan` online ou `prefer_5g` em failover para `wan`): define `network.lan.ip6class='wan6'` e instala a tabela nftables `inet gx3000_v6guard` rejeitando IPv6 global em `forward`/`output` para `{ "rmnet0", "mhi_hwip0" }` (`icmpv6 admin-prohibited`).
+- **Link ativo = `5g`** (`only_5g`, `prefer_5g` com `wan_5g` online ou `prefer_wan` em failover para `wan_5g`): define `network.lan.ip6class='wan_5g'` e bloqueia IPv6 global em `network.wan6.device` (e `l3_device` se existir, ex. `pppoe-wan`).
+- **Link ativo = `both`** (`balanced`): remove `inet gx3000_v6guard` e permite ambos os prefixos (`wan6` e `wan_5g` em lista UCI).
+- Tráfego link-local (`fe80::/10`) e multicast link-local (`ff02::/16`) permanece liberado para não interromper ND, RAs e DHCPv6 no link de reserva.
+
+---
+
+## Estabilidade de `uqmi` / LuCI (`timeout -k 1 3`)
+
+Mesmo com `-t 1500`, chamadas `uqmi` (especialmente `--get-cell-location-info`) podem ficar presas indefinidamente em `do_epoll_wait`. Como o `rpcd` serializa chamadas ucode, um único `uqmi` travado podia encher os workers do `uhttpd` e congelar a interface web (`http://192.168.40.1/`). Todas as chamadas `uqmi` em `gx3000-conn.uc`, `gx3000-ledd` e `17-gx3000-mwan3-ecm` agora usam `timeout -k 1 3` (GNU `coreutils-timeout`).
+
+---
+
+## Correção de crash do modem 5G sob speedtest Wi-Fi
+
+### Sintoma
+Durante testes de velocidade (Ookla Speedtest) pelo celular conectado no Wi-Fi 5 GHz (`QCN6122`), o firmware do modem **Fibocom FM160-EAU (SDX62)** travava imediatamente:
+
+```text
+mhi-pci-generic 0001:01:00.0: firmware crashed (6)   # MHI_CB_SYS_ERROR -> EE: SECONDARY BOOTLOADER
+```
+
+### Diagnóstico e isolamento
+1. **Ethernet (`lan2`) + ECM + `nss_rmnet_rx`:** 5/5 testes passaram sem crash (**640–710 Mbps DL / 73–97 Mbps UL**, além de downloads IPv6).
+2. **Wi-Fi (`phy1-ap0`, `ath11k nss_offload=1`) com `qca-nss-ecm` desligado:** sem crash (limitado a ~90 Mbps em software).
+3. **Wi-Fi com `ath11k nss_offload=0` e ECM ligado:** sem crash (limitado a ~46 Mbps em modo host no QCN6122).
+4. **Wi-Fi com ECM ligado e TX power reduzido para `10 dBm` (16× menos potência de RF):** continuou travando imediatamente — descartando queda de alimentação/RF no 12 V.
+5. **Wi-Fi com `dev.nss.skb_reuse.max_size=0`:** continuou travando, mas levou mais tentativas para reproduzir — indicando problema de compartilhamento/reúso ou mutação de buffer no caminho de TX.
+6. **`mhi_net.ko` instrumentado (sem `skb_copy`):** zero pacotes não lineares, GSO, desalinhados, com tamanho inválido ou cabeçalho não-IP, mas o crash continuou.
+7. **`mhi_net.ko` com `skb_copy(skb, GFP_ATOMIC)` no TX (`mhi_ndo_xmit`):** **o crash desapareceu por completo** (verificado com `> 4,82 GB RX / 487 MB TX`, `0` erros e `0` drops em speedtests Wi-Fi consecutivos em `MHI M0 · MISSION MODE`).
+
+### Causa raiz e correção (`patch 940`)
+Em `drivers/net/mhi_net.c`, `mhi_ndo_xmit()` entrega `skb->data` diretamente para `mhi_queue_skb()`, que chama `dma_map_single(skb->data, skb->len)` sem isolar o buffer contra *pools* compartilhados/reutilizados do caminho acelerado **`ath11k nss_offload=1` (`wifili`) → `ECM` → `nss_rmnet_rx` → `mhi_hwip0`**.
+
+O patch [`patches/940-net-mhi_net-copy-tx-skb-for-dma-isolation.patch`](patches/940-net-mhi_net-copy-tx-skb-for-dma-isolation.patch) copia cada `sk_buff` de saída em `mhi_ndo_xmit()` para um buffer linear novo e exclusivo via `skb_copy(skb, GFP_ATOMIC)` antes de chamar `mhi_queue_skb()` (consumindo o `sk_buff` original e descartando caso falhe a alocação), eliminando o `MHI_CB_SYS_ERROR` sob carga intensa no Wi-Fi.
+
+---
+
 ## Estrutura do repositório
 
 ```text
 gx3000-openwrt/
 ├── dts/
 │   ├── gx3000-stock.dts              # Device tree original decompilado (3.223 linhas)
-│   └── ipq5018-gx3000.dts            # DTS OpenWrt funcional (GPIOs sdx62 + QCN6122 userpd3)
+│   └── ipq5018-gx3000.dts            # DTS OpenWrt funcional (GPIOs sdx62 + QCN6122 userpd3 + AW9523B + QCA8337N LEDs)
 ├── dump/
 │   ├── gx3000-hw-inventory.txt       # Inventário não sensível (/proc/mtd, cmdline, dmesg, rede)
 │   └── dtc-warnings.txt              # Avisos do dtc ao decompilar o DTB stock
+├── luci-app-gx3000-conn/             # Pacote LuCI v1.2.0 (painel Efira-style, band/PCI lock, LED RGB, gx3000-sync-ipv6)
 ├── patches/
 │   ├── 0001-intelbras-gx3000-tracked.patch # Alterações rastreadas no openwrt-nss-edma
-│   ├── 02_network-gx3000-wan.patch   # Patch opcional para usar lan1 como WAN cabeada
-│   ├── 938-bus-mhi-host-pci_generic-disable-generic-SDX65-burst-doorbells.patch
-│   ├── 99_gx3000_defaults            # uci-defaults: WAN QMI dual-stack e flow_offloading=0
-│   ├── qmi.sh                        # /lib/netifd/proto/qmi.sh adaptado para PCIe MHI
-│   ├── qmi-pcie-mhi-gx3000.patch     # Diff mínimo contra o qmi.sh upstream do uqmi
+│   ├── 00-gx3000-qmap                # hotplug.d/net: cria rmnet0 (QMAPv5, csum on, gro off) em mhi_hwip0
+│   ├── 01-gx3000-mhi-pm              # hotplug.d/wwan: trava PCIe power/control=on e mhi0 em M0
+│   ├── 01_leds-and-aw9523-config.patch
+│   ├── 02_network-gx3000-wan.patch   # Configuração de lan1 como WAN cabeada
+│   ├── 03_qmodem-gx3000.patch        # Ajustes do QModem para o GX3000
+│   ├── 17-gx3000-mwan3-ecm           # hotplug.d/iface: ECM mwan3, sync IPv6 e auto-recuperação QMI
+│   ├── 938-bus-mhi-host-pci_generic-disable-generic-SDX65-burst-doorbells.patch # Perfil Tier 2 QMAPv5
+│   ├── 939-leds-add-aw9523-i2c-led-driver.patch # Driver I2C AW9523B
+│   ├── 940-net-mhi_net-copy-tx-skb-for-dma-isolation.patch # Isola buffers TX DMA no mhi_net (fix crash Wi-Fi 5G)
+│   ├── 99-gx3000-ecm-mwan3.conf      # sysctl: net.ecm.mwan3_enable=1
+│   ├── 99_gx3000_defaults            # uci-defaults: WAN/5G, mwan3, IPv6, LEDs, temas e QModem
 │   ├── gx3000-modem-pcie             # init.d (START=20): rescan PCIe do modem FM160-EAU
 │   ├── gx3000-qmi-hold               # init.d (START=19): mantém /dev/wwan0qmi0 aberto (O_WRONLY)
-│   └── 01-gx3000-mhi-pm              # hotplug.d/wwan: trava PCIe power/control=on e mhi0 em M0
+│   ├── qmi.sh                        # /lib/netifd/proto/qmi.sh adaptado para PCIe MHI + QMAPv5
+│   └── qmi-pcie-mhi-gx3000.patch     # Diff mínimo contra o qmi.sh upstream do uqmi
 ├── notes/reference/                  # DTS de referência do openwrt-nss-edma
 └── out/
     ├── config.buildinfo              # Configuração usada na build
@@ -266,6 +346,6 @@ gx3000-openwrt/
 
 ## Próximos passos
 
-- Adicionar pacotes padrão adicionais na imagem.
-- Implementar driver/controle para os LEDs frontais `aw9523b` (I2C).
+- Ajustar (opcionalmente) a taxa de blink hardware do LED de LAN (`qca8k-leds.c` `4 Hz` → `8 Hz`) para igualar visualmente a responsividade do LED de WAN (`50 ms`).
+- Avaliar pinagem de IRQ `IP_HW0` DL para CPU1 + `rps_cpus=2` (como no stock) e recuperação de PCIe root port após reset via GPIO 43.
 - Configurar WPA2/WPA3 padrão em `radio0` (2,4 GHz) e `radio1` (5 GHz `HE160`) conforme desejado.

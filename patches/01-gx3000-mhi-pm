@@ -1,13 +1,9 @@
 #!/bin/sh
 [ "$ACTION" = "add" ] || exit 0
 [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "intelbras,gx3000" ] || exit 0
-# Disable PCIe runtime PM / M3 thrashing on Fibocom FM160-EAU (SDX62)
+# Disable PCIe runtime PM on Fibocom FM160-EAU (SDX62); M3 sleep is disabled
+# cleanly in mhi_pci_generic (.no_m3 = true) without holding debugfs device_wake.
 for p in /sys/bus/pci/devices/0001:00:00.0/power/control /sys/bus/pci/devices/0001:01:00.0/power/control; do
 	[ -w "$p" ] && echo on > "$p"
 done
-# Hold MHI device_wake (M0) so the modem does not enter M3
-if [ -w /sys/kernel/debug/mhi/mhi0/device_wake ]; then
-	grep -q 'Wake count: 0' /sys/kernel/debug/mhi/mhi0/device_wake 2>/dev/null && \
-		echo get > /sys/kernel/debug/mhi/mhi0/device_wake
-fi
-logger -t gx3000-mhi-pm "Disabled runtime PM and locked mhi0 in M0"
+logger -t gx3000-mhi-pm "Disabled PCIe runtime PM for FM160-EAU"

@@ -1,0 +1,120 @@
+#!/bin/sh
+# Keep IPv6 prefix delegation and egress symmetrically aligned with the active
+# mwan3 IPv4 link so the standby link's IPv6 never leaks over either direction
+# (neither 5G IPv6 leaking under wired WAN, nor wired WAN IPv6 leaking under 5G).
+
+POLICY="$(uci -q get mwan3.default_rule_v4.use_policy || echo prefer_wan)"
+WAN_STATE="$(cat /var/run/mwan3/iface_state/wan 2>/dev/null || echo offline)"
+WAN5G_STATE="$(cat /var/run/mwan3/iface_state/wan_5g 2>/dev/null || echo offline)"
+
+WAN6_DEV="$(uci -q get network.wan6.device)"
+[ -z "$WAN6_DEV" ] && WAN6_DEV="$(uci -q get network.wan.device)"
+[ -z "$WAN6_DEV" ] && WAN6_DEV="lan1"
+WAN6_L3="$(ifstatus wan6 2>/dev/null | jsonfilter -e '@.l3_device' 2>/dev/null)"
+
+case "$POLICY" in
+	wan_only)
+		ACTIVE="wan"
+		;;
+	only_5g)
+		ACTIVE="5g"
+		;;
+	balanced)
+		ACTIVE="both"
+		;;
+	prefer_5g)
+		if [ "$WAN5G_STATE" != "online" ] && [ "$WAN_STATE" = "online" ]; then
+			ACTIVE="wan"
+		else
+			ACTIVE="5g"
+		fi
+		;;
+	prefer_wan|*)
+		if [ "$WAN_STATE" != "online" ] && [ "$WAN5G_STATE" = "online" ]; then
+			ACTIVE="5g"
+		else
+			ACTIVE="wan"
+		fi
+		;;
+esac
+
+if [ "$ACTIVE" = "wan" ]; then
+	BLOCK_DEVS='{ "rmnet0", "mhi_hwip0" }'
+	WANT_IP6CLASS="wan6"
+	STATE_TAG="block_5g"
+elif [ "$ACTIVE" = "5g" ]; then
+	if [ -n "$WAN6_L3" ] && [ "$WAN6_L3" != "$WAN6_DEV" ]; then
+		BLOCK_DEVS="{ \"$WAN6_DEV\", \"$WAN6_L3\" }"
+	else
+		BLOCK_DEVS="\"$WAN6_DEV\""
+	fi
+	WANT_IP6CLASS="wan_5g"
+	STATE_TAG="block_wan:$WAN6_DEV:${WAN6_L3:-}"
+else
+	BLOCK_DEVS=""
+	WANT_IP6CLASS="wan6 wan_5g"
+	STATE_TAG="allow_both"
+fi
+
+STATE_FILE="/var/run/gx3000-ipv6.state"
+CUR_STATE="$(cat "$STATE_FILE" 2>/dev/null)"
+CUR_GUARD=0
+nft list table inet gx3000_v6guard >/dev/null 2>&1 && CUR_GUARD=1
+CUR_IP6CLASS="$(uci -q get network.lan.ip6class)"
+
+CHANGED=0
+NEED_GUARD_UPDATE=0
+if [ -n "$BLOCK_DEVS" ]; then
+	if [ "$CUR_GUARD" = "0" ] || [ "$CUR_STATE" != "$STATE_TAG" ]; then
+		NEED_GUARD_UPDATE=1
+	fi
+else
+	if [ "$CUR_GUARD" = "1" ]; then
+		nft delete table inet gx3000_v6guard 2>/dev/null || true
+		CHANGED=1
+	fi
+fi
+
+if [ "$NEED_GUARD_UPDATE" = "1" ]; then
+	nft -f - <<EOF
+add table inet gx3000_v6guard
+delete table inet gx3000_v6guard
+table inet gx3000_v6guard {
+	chain forward_v6 {
+		type filter hook forward priority filter; policy accept;
+		oifname $BLOCK_DEVS ip6 daddr != { fe80::/10, ff02::/16 } reject with icmpv6 type admin-prohibited
+	}
+	chain output_v6 {
+		type filter hook output priority filter; policy accept;
+		oifname $BLOCK_DEVS ip6 daddr != { fe80::/10, ff02::/16 } reject with icmpv6 type admin-prohibited
+	}
+}
+EOF
+	CHANGED=1
+fi
+
+echo "$STATE_TAG" > "$STATE_FILE"
+
+if [ "$CUR_IP6CLASS" != "$WANT_IP6CLASS" ]; then
+	uci -q delete network.lan.ip6class
+	for cls in $WANT_IP6CLASS; do
+		uci add_list network.lan.ip6class="$cls"
+	done
+	uci commit network
+	ubus call network reload >/dev/null 2>&1 || true
+	[ -x /etc/init.d/odhcpd ] && /etc/init.d/odhcpd reload >/dev/null 2>&1 || true
+	CHANGED=1
+fi
+
+if [ "$CHANGED" = "1" ]; then
+	case "$ACTIVE" in
+		wan)  logger -t gx3000-ipv6 "Active=wan: blocked 5G IPv6 leak (policy=$POLICY, wan=$WAN_STATE, 5g=$WAN5G_STATE)" ;;
+		5g)   logger -t gx3000-ipv6 "Active=5g: blocked wired WAN IPv6 leak on $BLOCK_DEVS (policy=$POLICY, wan=$WAN_STATE, 5g=$WAN5G_STATE)" ;;
+		both) logger -t gx3000-ipv6 "Active=both: allowed IPv6 on wan6 and wan_5g (policy=$POLICY, wan=$WAN_STATE, 5g=$WAN5G_STATE)" ;;
+	esac
+	if [ -w /sys/kernel/debug/ecm/ecm_db/defunct_all ]; then
+		echo 1 > /sys/kernel/debug/ecm/ecm_db/defunct_all 2>/dev/null || true
+	fi
+fi
+
+exit 0

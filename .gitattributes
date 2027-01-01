@@ -3,7 +3,17 @@
 *.patch text eol=lf
 *.dts text eol=lf
 *.dtsi text eol=lf
+*.uc text eol=lf
+*.js text eol=lf
+*.css text eol=lf
+*.json text eol=lf
+Makefile text eol=lf
 patches/gx3000-qmi-hold text eol=lf
 patches/gx3000-modem-pcie text eol=lf
 patches/01-gx3000-mhi-pm text eol=lf
 patches/99_gx3000_defaults text eol=lf
+patches/17-gx3000-mwan3-ecm text eol=lf
+patches/00-gx3000-qmap text eol=lf
+patches/99-gx3000-ecm-mwan3.conf text eol=lf
+luci-app-gx3000-conn/root/usr/sbin/* text eol=lf
+luci-app-gx3000-conn/root/etc/init.d/* text eol=lf

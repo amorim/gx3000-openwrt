@@ -1,0 +1,35 @@
+#!/bin/sh
+# Ensure NSS ECM mwan3 support is enabled (ecm.ko loads after S11sysctl) and
+# flush accelerated flows on mwan3 failover / link transitions so active flows
+# immediately move to the healthy WAN interface.
+case "$ACTION" in
+	disconnected|connected|ifdown|ifup)
+		if [ -w /proc/sys/net/ecm/mwan3_enable ] && [ "$(cat /proc/sys/net/ecm/mwan3_enable 2>/dev/null)" != "1" ]; then
+			echo 1 > /proc/sys/net/ecm/mwan3_enable 2>/dev/null || true
+			logger -t gx3000-mwan3 "Enabled net.ecm.mwan3_enable=1"
+		fi
+		if [ -w /sys/kernel/debug/ecm/ecm_db/defunct_all ]; then
+			echo 1 > /sys/kernel/debug/ecm/ecm_db/defunct_all 2>/dev/null || true
+			logger -t gx3000-mwan3 "Flushed NSS ECM flows on mwan3 $ACTION ($INTERFACE)"
+		fi
+		[ -x /usr/sbin/gx3000-sync-ipv6 ] && /usr/sbin/gx3000-sync-ipv6 >/dev/null 2>&1 || true
+		;;
+esac
+
+# Auto-recover stale QMI WDS sessions on wan_5g (e.g. after AT+GTACT / band/RAT/SA
+# changes or network-initiated bearer drops where netifd still believes wan_5g is up).
+if [ "$ACTION" = "disconnected" ] && [ "$INTERFACE" = "wan_5g" ] && [ -c /dev/wwan0qmi0 ]; then
+	if [ "$(uci -q get network.wan_5g.auto)" != "0" ]; then
+		NOW=$(date +%s)
+		LAST=$(cat /tmp/gx3000-wan5g-recover.ts 2>/dev/null || echo 0)
+		if [ $((NOW - LAST)) -ge 25 ]; then
+			DATA_ST=$(timeout -k 1 3 uqmi -s -d /dev/wwan0qmi0 -t 1500 --get-data-status 2>/dev/null)
+			IF_UP=$(ifstatus wan_5g 2>/dev/null | jsonfilter -e '@.up' 2>/dev/null)
+			if [ "$DATA_ST" = '"disconnected"' ] && [ "$IF_UP" = "true" ]; then
+				echo "$NOW" > /tmp/gx3000-wan5g-recover.ts
+				logger -t gx3000-mwan3 "Detected stale QMI WDS session on wan_5g; reconnecting interface"
+				(ifdown wan_5g; sleep 1; ifup wan_5g) >/dev/null 2>&1 &
+			fi
+		fi
+	fi
+fi

@@ -2,23 +2,225 @@
 
 [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "intelbras,gx3000" ] || exit 0
 
-if [ -z "$(uci -q get network.wan.proto)" ]; then
-	uci set network.wan=interface
-	uci set network.wan.proto='qmi'
-	uci set network.wan.device='/dev/wwan0qmi0'
-	uci set network.wan.pdptype='ipv4v6'
-	uci set network.wan.profile='1'
-	uci set network.wan.auth='none'
-	uci set network.wan.dhcp='0'
-	uci set network.wan.dhcpv6='0'
-	uci set network.wan.delay='8'
-	uci set network.wan.mtu='1500'
-	uci commit network
+# --- Network: wired WAN (lan1) metric 10/11 + 5G QMI (wan_5g) metric 20 ---
+if uci -q get network.wan >/dev/null; then
+	[ -n "$(uci -q get network.wan.metric)" ] || uci set network.wan.metric='10'
+fi
+if uci -q get network.wan6 >/dev/null; then
+	[ -n "$(uci -q get network.wan6.metric)" ] || uci set network.wan6.metric='11'
 fi
 
-# Disable nft_flow_offload so it does not stall mhi_hwip0 RX with qca-nss-ecm + rmnet_rx
+if [ -z "$(uci -q get network.wan_5g.proto)" ]; then
+	uci set network.wan_5g=interface
+	uci set network.wan_5g.proto='qmi'
+	uci set network.wan_5g.device='/dev/wwan0qmi0'
+	uci set network.wan_5g.pdptype='ipv4v6'
+	uci set network.wan_5g.profile='1'
+	uci set network.wan_5g.auth='none'
+	uci set network.wan_5g.dhcp='0'
+	uci set network.wan_5g.dhcpv6='0'
+	uci set network.wan_5g.delay='8'
+	uci set network.wan_5g.mtu='1500'
+	uci set network.wan_5g.metric='20'
+	uci set network.wan_5g.auto='1'
+else
+	[ -n "$(uci -q get network.wan_5g.metric)" ] || uci set network.wan_5g.metric='20'
+fi
+[ -n "$(uci -q get network.lan.ip6class)" ] || uci set network.lan.ip6class='wan6'
+uci commit network
+
+# --- Firewall: add wan_5g to wan zone & disable nft_flow_offload (conflicts with NSS ECM + rmnet_rx) ---
+wan_zone_nets="$(uci -q get firewall.@zone[1].network)"
+case " $wan_zone_nets " in
+	*" wan_5g "*) ;;
+	*) uci add_list firewall.@zone[1].network='wan_5g' ;;
+esac
 uci set firewall.@defaults[0].flow_offloading='0'
 uci set firewall.@defaults[0].flow_offloading_hw='0'
 uci commit firewall
+
+# --- LuCI themes: Bootstrap as default (only on first init), keep Footstrap & Argon available ---
+uci set luci.themes.Bootstrap='/luci-static/bootstrap'
+uci set luci.themes.Footstrap='/luci-static/footstrap'
+uci set luci.themes.Argon='/luci-static/argon'
+if [ -z "$(uci -q get luci.main.gx3000_theme_init)" ]; then
+	uci set luci.main.mediaurlbase='/luci-static/bootstrap'
+	uci set luci.main.gx3000_theme_init='1'
+fi
+uci commit luci
+
+# --- GX3000 Front LEDs daemon & QCA8337N lan2 port LEDs ---
+[ -x /etc/init.d/gx3000-ledd ] && /etc/init.d/gx3000-ledd enable 2>/dev/null || true
+
+if [ -d /sys/class/leds/90000.mdio-1:01:green:lan ] && [ -z "$(uci -q get system.led_lan2_link)" ]; then
+	uci set system.led_lan2_link=led
+	uci set system.led_lan2_link.name='LAN2-PORT-LINK'
+	uci set system.led_lan2_link.sysfs='90000.mdio-1:01:amber:lan'
+	uci set system.led_lan2_link.trigger='netdev'
+	uci set system.led_lan2_link.mode='link_10 link_100 link_1000'
+	uci set system.led_lan2_link.dev='lan2'
+	uci set system.led_lan2_act=led
+	uci set system.led_lan2_act.name='LAN2-PORT-ACTIVITY'
+	uci set system.led_lan2_act.sysfs='90000.mdio-1:01:green:lan'
+	uci set system.led_lan2_act.trigger='netdev'
+	uci set system.led_lan2_act.mode='tx rx'
+	uci set system.led_lan2_act.dev='lan2'
+	uci commit system
+fi
+
+if [ -d /sys/class/leds/amber:wan ] && [ -z "$(uci -q get system.led_wan_link)" ]; then
+	uci set system.led_wan_link=led
+	uci set system.led_wan_link.name='WAN-PORT-LINK'
+	uci set system.led_wan_link.sysfs='amber:wan'
+	uci set system.led_wan_link.trigger='netdev'
+	uci set system.led_wan_link.mode='link_10 link_100 link_1000'
+	uci set system.led_wan_link.dev='lan1'
+	uci set system.led_wan_act=led
+	uci set system.led_wan_act.name='WAN-PORT-ACTIVITY'
+	uci set system.led_wan_act.sysfs='green:wan'
+	uci set system.led_wan_act.trigger='netdev'
+	uci set system.led_wan_act.mode='tx rx'
+	uci set system.led_wan_act.dev='lan1'
+	uci commit system
+fi
+
+# --- QModem: management mode by default (netifd qmi + NSS rmnet_rx owns dialing) ---
+if [ -f /etc/config/qmodem ]; then
+	if [ -z "$(uci -q get qmodem.gx3000_init)" ]; then
+		uci set qmodem.main.enable_dial='0'
+		uci set qmodem.main.enable_pcie_scan='1'
+		uci set qmodem.main.enable_usb_scan='0'
+		uci set qmodem.gx3000_init='meta'
+		uci commit qmodem
+	fi
+fi
+
+# --- mwan3: Wired WAN preferred with 5G failover + pre-made 5G preferred policy ---
+if [ -f /etc/config/mwan3 ] && [ -z "$(uci -q get mwan3.prefer_wan)" ]; then
+	cat << 'EOF' > /etc/config/mwan3
+config globals 'globals'
+	option mmx_mask '0x3F00'
+	option logging '1'
+	option loglevel 'notice'
+
+config interface 'wan'
+	option enabled '1'
+	option initial_state 'online'
+	option family 'ipv4'
+	list track_ip '1.1.1.1'
+	list track_ip '8.8.8.8'
+	list track_ip '208.67.222.222'
+	option track_method 'ping'
+	option reliability '1'
+	option count '1'
+	option size '56'
+	option max_ttl '60'
+	option check_quality '0'
+	option timeout '2'
+	option interval '5'
+	option failure_interval '3'
+	option recovery_interval '3'
+	option down '3'
+	option up '2'
+	list flush_conntrack 'connected'
+	list flush_conntrack 'disconnected'
+
+config interface 'wan_5g'
+	option enabled '1'
+	option initial_state 'online'
+	option family 'ipv4'
+	list track_ip '1.1.1.1'
+	list track_ip '8.8.8.8'
+	list track_ip '208.67.222.222'
+	option track_method 'ping'
+	option reliability '1'
+	option count '1'
+	option size '56'
+	option max_ttl '60'
+	option check_quality '0'
+	option timeout '2'
+	option interval '5'
+	option failure_interval '3'
+	option recovery_interval '3'
+	option down '3'
+	option up '2'
+	list flush_conntrack 'connected'
+	list flush_conntrack 'disconnected'
+
+config interface 'wan6'
+	option enabled '0'
+	option initial_state 'online'
+	option family 'ipv6'
+	list track_ip '2606:4700:4700::1111'
+	list track_ip '2001:4860:4860::8888'
+	option track_method 'ping'
+	option reliability '1'
+	option count '1'
+	option timeout '2'
+	option interval '5'
+	option down '3'
+	option up '2'
+
+config member 'wan_m1_w3'
+	option interface 'wan'
+	option metric '1'
+	option weight '3'
+
+config member 'wan_m2_w3'
+	option interface 'wan'
+	option metric '2'
+	option weight '3'
+
+config member 'wan_5g_m1_w3'
+	option interface 'wan_5g'
+	option metric '1'
+	option weight '3'
+
+config member 'wan_5g_m2_w3'
+	option interface 'wan_5g'
+	option metric '2'
+	option weight '3'
+
+config policy 'prefer_wan'
+	list use_member 'wan_m1_w3'
+	list use_member 'wan_5g_m2_w3'
+	option last_resort 'default'
+
+config policy 'prefer_5g'
+	list use_member 'wan_5g_m1_w3'
+	list use_member 'wan_m2_w3'
+	option last_resort 'default'
+
+config policy 'wan_only'
+	list use_member 'wan_m1_w3'
+	option last_resort 'default'
+
+config policy 'only_5g'
+	list use_member 'wan_5g_m1_w3'
+	option last_resort 'default'
+
+config policy 'balanced'
+	list use_member 'wan_m1_w3'
+	list use_member 'wan_5g_m1_w3'
+	option last_resort 'default'
+
+config rule 'default_rule_v4'
+	option dest_ip '0.0.0.0/0'
+	option proto 'all'
+	option family 'ipv4'
+	option use_policy 'prefer_wan'
+
+config rule 'default_rule_v6'
+	option dest_ip '::/0'
+	option proto 'all'
+	option family 'ipv6'
+	option use_policy 'default'
+EOF
+fi
+
+# Bump /lib/apk/db/installed mtime on first boot after flash so browsers
+# never serve stale cached LuCI JS modules from a previous build with the
+# same SOURCE_DATE_EPOCH.
+[ -f /lib/apk/db/installed ] && touch /lib/apk/db/installed
 
 exit 0

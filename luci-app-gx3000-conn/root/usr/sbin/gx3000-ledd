@@ -1,0 +1,365 @@
+#!/usr/bin/ucode
+'use strict';
+
+import { readfile, writefile, stat, glob, popen } from 'fs';
+import { cursor } from 'uci';
+import * as uloop from 'uloop';
+import { connect } from 'ubus';
+
+const LED_BASE = '/sys/class/leds';
+const QMI_DEV = '/dev/wwan0qmi0';
+
+// Color presets tuned for AW9523B IMAX/4 (9.25 mA) RGB diodes
+const COLOR_MAP = {
+	white:  [180, 120, 100],
+	amber:  [220, 95,  0],
+	yellow: [200, 150, 0],
+	red:    [220, 0,   0],
+	green:  [0,   160, 0],
+	blue:   [0,   0,   180],
+	cyan:   [0,   140, 150],
+	purple: [150, 0,   180],
+	off:    [0,   0,   0]
+};
+
+let prev_state = {};
+let ubus_conn = null;
+let tick_count = 0;
+let cached_radio = { rat: null, rsrp: null };
+let modem_bad_ticks = 0;
+let last_modem_reset_ts = 0;
+
+// Synchronous software blink state for bottom RGB status LED (prevents R/G/B phase drift)
+let blink_target = { active: false, rgb: [0, 0, 0], interval_ms: 350, phase_on: true };
+let blink_timer = null;
+
+function get_ubus() {
+	if (!ubus_conn)
+		ubus_conn = connect();
+	return ubus_conn;
+}
+
+function read_trim(path) {
+	let s = readfile(path);
+	return s ? trim(s) : null;
+}
+
+function led_exists(name) {
+	return !!stat(LED_BASE + '/' + name + '/brightness');
+}
+
+function write_led_raw(name, val) {
+	if (!led_exists(name))
+		return;
+	let dir = LED_BASE + '/' + name;
+	if (!prev_state['trig_cleared:' + name]) {
+		writefile(dir + '/trigger', 'none\n');
+		prev_state['trig_cleared:' + name] = true;
+	}
+	let v_str = sprintf('%d\n', val);
+	if (prev_state['val:' + name] == v_str)
+		return;
+	prev_state['val:' + name] = v_str;
+	writefile(dir + '/brightness', v_str);
+}
+
+function parse_color(spec, brightness_pct) {
+	let rgb = COLOR_MAP.off;
+	if (!spec)
+		return [0, 0, 0];
+	let key = lc(trim(spec));
+	if (COLOR_MAP[key]) {
+		rgb = COLOR_MAP[key];
+	} else {
+		let m = match(key, /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/);
+		if (m)
+			rgb = [hex(m[1]), hex(m[2]), hex(m[3])];
+	}
+	let scale = (brightness_pct != null ? brightness_pct : 75) / 100.0;
+	if (scale < 0) scale = 0;
+	if (scale > 1) scale = 1;
+	return [
+		int(rgb[0] * scale + 0.5),
+		int(rgb[1] * scale + 0.5),
+		int(rgb[2] * scale + 0.5)
+	];
+}
+
+function write_rgb_now(prefix, rgb) {
+	write_led_raw('red:' + prefix, rgb[0]);
+	write_led_raw('green:' + prefix, rgb[1]);
+	write_led_raw('blue:' + prefix, rgb[2]);
+}
+
+function stop_status_blink() {
+	blink_target.active = false;
+	if (blink_timer) {
+		blink_timer.cancel();
+		blink_timer = null;
+	}
+}
+
+function run_status_blink() {
+	if (!blink_target.active)
+		return;
+	blink_target.phase_on = !blink_target.phase_on;
+	if (blink_target.phase_on)
+		write_rgb_now('status', blink_target.rgb);
+	else
+		write_rgb_now('status', [0, 0, 0]);
+	if (blink_timer)
+		blink_timer.set(blink_target.interval_ms);
+}
+
+function set_status_rgb(color_spec, effect, brightness_pct) {
+	let rgb = parse_color(color_spec, brightness_pct);
+	if (effect == 'off' || (rgb[0] == 0 && rgb[1] == 0 && rgb[2] == 0)) {
+		stop_status_blink();
+		write_rgb_now('status', [0, 0, 0]);
+		return;
+	}
+
+	if (effect == 'blink_fast' || effect == 'blink_slow') {
+		let ms = (effect == 'blink_fast') ? 350 : 800;
+		let same = blink_target.active &&
+			blink_target.interval_ms == ms &&
+			blink_target.rgb[0] == rgb[0] &&
+			blink_target.rgb[1] == rgb[1] &&
+			blink_target.rgb[2] == rgb[2];
+		if (!same) {
+			stop_status_blink();
+			blink_target.active = true;
+			blink_target.rgb = rgb;
+			blink_target.interval_ms = ms;
+			blink_target.phase_on = true;
+			write_rgb_now('status', rgb);
+			blink_timer = uloop.timer(ms, run_status_blink);
+		}
+	} else {
+		stop_status_blink();
+		write_rgb_now('status', rgb);
+	}
+}
+
+function check_wifi_active() {
+	let aps = glob('/sys/class/net/phy*-ap*/operstate');
+	for (let p in aps) {
+		let st = read_trim(p);
+		if (st == 'up' || st == 'unknown')
+			return true;
+	}
+	return false;
+}
+
+function poll_cellular_radio() {
+	if (!stat(QMI_DEV)) {
+		cached_radio = { rat: null, rsrp: null };
+		return cached_radio;
+	}
+	let p = popen("timeout -k 1 3 uqmi -s -d /dev/wwan0qmi0 -t 1000 --get-signal-info 2>/dev/null", 'r');
+	if (!p)
+		return cached_radio;
+	let out = trim(p.read('all') || '');
+	p.close();
+	if (substr(out, 0, 1) == '{') {
+		try {
+			let j = json(out);
+			if (j && j.type) {
+				let rat = (j.type == '5gnr') ? '5g' : ((j.type == 'lte') ? '4g' : 'other');
+				cached_radio = { rat: rat, rsrp: j.rsrp != null ? j.rsrp : null };
+				return cached_radio;
+			}
+		} catch (e) {}
+	}
+	cached_radio = { rat: null, rsrp: null };
+	return cached_radio;
+}
+
+function signal_color(rsrp) {
+	if (rsrp == null)
+		return 'white';
+	if (rsrp >= -90)
+		return 'white';
+	if (rsrp >= -105)
+		return 'amber';
+	return 'red';
+}
+
+function determine_wan_state(u) {
+	let policy = u.get('mwan3', 'default_rule_v4', 'use_policy') || 'prefer_wan';
+	let wan_st = read_trim('/var/run/mwan3track/wan/STATUS') || 'offline';
+	let g5_st = read_trim('/var/run/mwan3track/wan_5g/STATUS') || 'offline';
+
+	let wan_ok = (wan_st == 'online');
+	let g5_ok = (g5_st == 'online');
+
+	if (policy == 'prefer_wan' || policy == 'wan_only') {
+		if (wan_ok) return 'primary';
+		if (policy == 'prefer_wan' && g5_ok) return 'secondary';
+	} else if (policy == 'prefer_5g' || policy == 'only_5g') {
+		if (g5_ok) return 'primary';
+		if (policy == 'prefer_5g' && wan_ok) return 'secondary';
+	} else if (policy == 'balanced') {
+		if (wan_ok && g5_ok) return 'primary';
+		if (wan_ok || g5_ok) return 'secondary';
+	} else {
+		if (wan_ok) return 'primary';
+		if (g5_ok) return 'secondary';
+	}
+
+	let ub = get_ubus();
+	let connecting = false;
+	if (ub) {
+		for (let iface in ['wan', 'wan_5g']) {
+			let st = ub.call('network.interface.' + iface, 'status', {});
+			if (st && (st.pending || st.up)) {
+				connecting = true;
+				break;
+			}
+		}
+	}
+	if (!connecting) {
+		let c1 = read_trim('/sys/class/net/lan1/carrier');
+		if (c1 == '1')
+			connecting = true;
+	}
+	return connecting ? 'connecting' : 'offline';
+}
+
+function apply_leds() {
+	let u = cursor();
+	let enabled = (u.get('gx3000_leds', 'global', 'enabled') != '0');
+	let brightness = int(u.get('gx3000_leds', 'global', 'brightness') || '75');
+	if (brightness < 5) brightness = 5;
+	if (brightness > 100) brightness = 100;
+	let front_icons = (u.get('gx3000_leds', 'global', 'front_icons') != '0');
+	let mode = u.get('gx3000_leds', 'status', 'mode') || 'auto';
+
+	if (!enabled) {
+		write_led_raw('white:wifi', 0);
+		write_rgb_now('5g', [0, 0, 0]);
+		write_rgb_now('4g', [0, 0, 0]);
+		if (mode != 'manual')
+			set_status_rgb('off', 'off', 0);
+		return;
+	}
+
+	// 1. Front 4 icon LEDs (Wi-Fi, 5G, 4G; Phone left off/manual)
+	if (front_icons) {
+		let wifi_on = check_wifi_active();
+		let wifi_val = wifi_on ? int(24 * brightness / 100.0 + 0.5) : 0;
+		if (wifi_on && wifi_val < 2) wifi_val = 2;
+		write_led_raw('white:wifi', wifi_val);
+
+		if ((tick_count % 10) == 0)
+			poll_cellular_radio();
+
+		let g5_up = false;
+		let ub = get_ubus();
+		if (ub) {
+			let st = ub.call('network.interface.wan_5g', 'status', {});
+			g5_up = !!(st && st.up);
+		}
+
+		let icon_b = int(brightness * 0.35);
+		if (icon_b < 8) icon_b = 8;
+		if (g5_up && cached_radio.rat == '5g') {
+			write_rgb_now('5g', parse_color(signal_color(cached_radio.rsrp), icon_b));
+			write_rgb_now('4g', [0, 0, 0]);
+		} else if (g5_up && cached_radio.rat == '4g') {
+			write_rgb_now('5g', [0, 0, 0]);
+			write_rgb_now('4g', parse_color(signal_color(cached_radio.rsrp), icon_b));
+		} else {
+			write_rgb_now('5g', [0, 0, 0]);
+			write_rgb_now('4g', [0, 0, 0]);
+		}
+	} else {
+		write_led_raw('white:wifi', 0);
+		write_rgb_now('5g', [0, 0, 0]);
+		write_rgb_now('4g', [0, 0, 0]);
+	}
+
+	// 2. Configurable bottom RGB Status LED
+	if (mode == 'manual') {
+		stop_status_blink();
+		prev_state['trig_cleared:red:status'] = null;
+		prev_state['trig_cleared:green:status'] = null;
+		prev_state['trig_cleared:blue:status'] = null;
+		prev_state['val:red:status'] = null;
+		prev_state['val:green:status'] = null;
+		prev_state['val:blue:status'] = null;
+	} else if (mode == 'off') {
+		set_status_rgb('off', 'off', 0);
+	} else if (mode == 'fixed') {
+		let col = u.get('gx3000_leds', 'status', 'fixed_color') || 'white';
+		let eff = u.get('gx3000_leds', 'status', 'fixed_effect') || 'solid';
+		set_status_rgb(col, eff, brightness);
+	} else {
+		let state = determine_wan_state(u);
+		let col, eff;
+		if (state == 'primary') {
+			col = u.get('gx3000_leds', 'status', 'primary_color') || 'white';
+			eff = u.get('gx3000_leds', 'status', 'primary_effect') || 'solid';
+		} else if (state == 'secondary') {
+			col = u.get('gx3000_leds', 'status', 'secondary_color') || 'amber';
+			eff = u.get('gx3000_leds', 'status', 'secondary_effect') || 'solid';
+		} else if (state == 'connecting') {
+			col = u.get('gx3000_leds', 'status', 'connecting_color') || 'amber';
+			eff = u.get('gx3000_leds', 'status', 'connecting_effect') || 'blink_fast';
+		} else {
+			col = u.get('gx3000_leds', 'status', 'offline_color') || 'red';
+			eff = u.get('gx3000_leds', 'status', 'offline_effect') || 'solid';
+		}
+		set_status_rgb(col, eff, brightness);
+	}
+
+	// 3. Automatic FM160 crash / SBL hardware-reset watchdog (every 15s)
+	if ((tick_count % 5) == 0 && stat('/sys/class/leds/gx3000:modem-reset/brightness')) {
+		let up_raw = read_trim('/proc/uptime');
+		let up_s = up_raw ? int(split(up_raw, '.')[0]) : 0;
+		if (up_s >= 60 && !stat('/tmp/gx3000-modem-reset.lock')) {
+			let mhi_st = read_trim('/sys/kernel/debug/mhi/mhi0/states') || '';
+			let in_crash = (index(mhi_st, 'SECONDARY BOOTLOADER') >= 0) ||
+				(index(mhi_st, 'SYS_ERROR') >= 0) ||
+				(index(mhi_st, 'RDDM') >= 0);
+			let missing_qmi = !stat(QMI_DEV) && !!stat('/sys/bus/pci/devices/0001:01:00.0');
+			if (in_crash || missing_qmi) {
+				modem_bad_ticks++;
+				let now_ts = time();
+				if (modem_bad_ticks >= 2 && (now_ts - last_modem_reset_ts) >= 120) {
+					last_modem_reset_ts = now_ts;
+					modem_bad_ticks = 0;
+					system('/usr/sbin/gx3000-modem-reset >/dev/null 2>&1 &');
+				}
+			} else {
+				modem_bad_ticks = 0;
+			}
+		}
+	}
+
+	tick_count++;
+}
+
+if (length(ARGV) > 0 && ARGV[0] == '--once') {
+	apply_leds();
+	exit(0);
+}
+
+uloop.init();
+let t;
+function loop_tick() {
+	try {
+		apply_leds();
+	} catch (e) {}
+	t.set(3000);
+}
+t = uloop.timer(100, loop_tick);
+uloop.signal('SIGUSR1', () => {
+	prev_state = {};
+	stop_status_blink();
+	tick_count = 0;
+	try {
+		apply_leds();
+	} catch (e) {}
+});
+uloop.run();

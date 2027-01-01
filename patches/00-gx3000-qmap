@@ -1,0 +1,15 @@
+#!/bin/sh
+# Create QMAPv5 rmnet0 on mhi_hwip0 early (before nss_rmnet_rx binds) so
+# rmnet owns the rx_handler and nss_rmnet_rx binds to rmnet0 instead.
+[ "$ACTION" = "add" ] && [ "$INTERFACE" = "mhi_hwip0" ] || exit 0
+[ -e /sys/class/net/rmnet0 ] && exit 0
+
+modprobe rmnet 2>/dev/null || insmod /lib/modules/$(uname -r)/rmnet.ko 2>/dev/null || true
+ip link set dev mhi_hwip0 mtu 16384 up 2>/dev/null || true
+ip link add link mhi_hwip0 name rmnet0 type rmnet mux_id 1 \
+	ingress-deaggregation on \
+	ingress-mapv5-checksum on \
+	egress-mapv5-checksum on 2>/dev/null || exit 0
+ip link set dev rmnet0 mtu 1500 2>/dev/null || true
+command -v ethtool >/dev/null 2>&1 && ethtool -K rmnet0 rx on tx on gro off >/dev/null 2>&1 || true
+logger -t gx3000-qmap "Created rmnet0 (QMAPv5 mux_id 1, csum on, gro off) on mhi_hwip0 (MTU 16384)"

@@ -1,0 +1,35 @@
+{
+	"admin/status/gx3000-conn": {
+		"title": "Connection Info",
+		"order": 2,
+		"action": {
+			"type": "view",
+			"path": "gx3000/conn"
+		},
+		"depends": {
+			"acl": [ "luci-app-gx3000-conn" ]
+		}
+	},
+	"admin/modem/gx3000-bandlock": {
+		"title": "Band/Cell Lock",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "gx3000/bandlock"
+		},
+		"depends": {
+			"acl": [ "luci-app-gx3000-conn" ]
+		}
+	},
+	"admin/system/gx3000-leds": {
+		"title": "GX3000 LEDs",
+		"order": 62,
+		"action": {
+			"type": "view",
+			"path": "gx3000/leds"
+		},
+		"depends": {
+			"acl": [ "luci-app-gx3000-conn" ]
+		}
+	}
+}

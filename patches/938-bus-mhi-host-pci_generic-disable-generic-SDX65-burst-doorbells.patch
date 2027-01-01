@@ -1,39 +1,92 @@
 From: Intelbras GX3000 OpenWrt port
-Subject: [PATCH] bus: mhi: host: pci_generic: disable generic SDX65 burst doorbells and M3
+Subject: [PATCH] bus: mhi: host: pci_generic: tune SDX65/FM160 for Tier 2 QMAPv5, disable burst doorbells and M3, enable DUN
 
 Generic SDX62/SDX65 modems (Fibocom FM160-EAU 17cb:0308) stall IP_HW0(101)
 RX under load with burst-mode doorbells enabled and crash during M3 cycling.
-Reuse the non-burst channel table and set no_m3 = true.
+They boot AMSS from internal flash, expose AT commands on MHI DUN channels
+32/33 (/dev/wwan0at0), and achieve stock-matching QMAPv5 throughput with:
+  - IP_HW0(100/101) 512 elements, MHI_DB_BRST_DISABLE
+  - Separate CTRL (ev0=64), QMI-UL/DUN/DIAG (ev1=256), QMI-DL/IPCR (ev2=256)
+  - IP_SW0 (ev3/ev4=128) and IP_HW0 (ev5/ev6=1024) with irq_moderation_ms=5
+  - mru_default=16384, timeout_ms=60000, .no_m3=true
 ---
 --- a/drivers/bus/mhi/host/pci_generic.c
 +++ b/drivers/bus/mhi/host/pci_generic.c
-@@ -417,15 +417,30 @@
+@@ -417,15 +417,77 @@
  	.sideband_wake = false,
  };
  
 +/*
-+ * Disable burst-mode doorbells and M3 sleep on generic SDX62/SDX65 modems
-+ * (e.g. Fibocom FM160-EAU 17cb:0308), which otherwise stall IP_HW0 RX under
-+ * load while keeping MHI in M0 and UL/QMI active (same issue as RM500Q/SDX75).
++ * Tuned MHI profile for generic SDX62/SDX65 modems (e.g. Fibocom FM160-EAU
++ * 17cb:0308) using QMAPv5 (rmnet0 on mhi_hwip0):
++ *  - Disable burst-mode doorbells on IP_HW0 (avoids RX stall under load)
++ *  - Disable M3 sleep (.no_m3 = true)
++ *  - Expose MHI DUN channels 32/33 (/dev/wwan0at0) for AT management
++ *  - Separate control/QMI/IP_SW0/IP_HW0 event rings with 5 ms HW IRQ
++ *    moderation and MRU=16384 for stock-matching QMAPv5 aggregation
 + */
++#define MHI_EVENT_CONFIG_HW_DATA_IMOD(ev_ring, el_count, ch_num, imod) \
++	{					\
++		.num_elements = el_count,	\
++		.irq_moderation_ms = imod,	\
++		.irq = (ev_ring) + 1,		\
++		.priority = 1,			\
++		.mode = MHI_DB_BRST_DISABLE,	\
++		.data_type = MHI_ER_DATA,	\
++		.hardware_event = true,		\
++		.client_managed = false,	\
++		.offload_channel = false,	\
++		.channel = ch_num,		\
++	}
++
++static const struct mhi_channel_config mhi_qcom_sdx65_channels[] = {
++	MHI_CHANNEL_CONFIG_UL(4, "DIAG", 64, 1),
++	MHI_CHANNEL_CONFIG_DL(5, "DIAG", 64, 1),
++	MHI_CHANNEL_CONFIG_UL(12, "MBIM", 32, 1),
++	MHI_CHANNEL_CONFIG_DL(13, "MBIM", 32, 2),
++	MHI_CHANNEL_CONFIG_UL(14, "QMI", 64, 1),
++	MHI_CHANNEL_CONFIG_DL(15, "QMI", 64, 2),
++	MHI_CHANNEL_CONFIG_UL(20, "IPCR", 64, 2),
++	MHI_CHANNEL_CONFIG_DL(21, "IPCR", 64, 2),
++	MHI_CHANNEL_CONFIG_UL(32, "DUN", 64, 1),
++	MHI_CHANNEL_CONFIG_DL(33, "DUN", 64, 1),
++	MHI_CHANNEL_CONFIG_UL_FP(34, "FIREHOSE", 32, 0),
++	MHI_CHANNEL_CONFIG_DL_FP(35, "FIREHOSE", 32, 0),
++	MHI_CHANNEL_CONFIG_UL(46, "IP_SW0", 128, 3),
++	MHI_CHANNEL_CONFIG_DL(47, "IP_SW0", 128, 4),
++	MHI_CHANNEL_CONFIG_HW_NOBRST(100, "IP_HW0", 512, 5, DMA_TO_DEVICE),
++	MHI_CHANNEL_CONFIG_HW_NOBRST(101, "IP_HW0", 512, 6, DMA_FROM_DEVICE),
++};
++
++static struct mhi_event_config mhi_qcom_sdx65_events[] = {
++	MHI_EVENT_CONFIG_CTRL(0, 64),
++	MHI_EVENT_CONFIG_DATA(1, 256),
++	MHI_EVENT_CONFIG_DATA(2, 256),
++	MHI_EVENT_CONFIG_SW_DATA(3, 128),
++	MHI_EVENT_CONFIG_SW_DATA(4, 128),
++	MHI_EVENT_CONFIG_HW_DATA_IMOD(5, 1024, 100, 5),
++	MHI_EVENT_CONFIG_HW_DATA_IMOD(6, 1024, 101, 5)
++};
++
 +static const struct mhi_controller_config modem_qcom_sdx65_mhiv_config = {
 +	.max_channels = 128,
-+	.timeout_ms = 8000,
-+	.num_channels = ARRAY_SIZE(mhi_qcom_sdx75_channels),
-+	.ch_cfg = mhi_qcom_sdx75_channels,
-+	.num_events = ARRAY_SIZE(modem_qcom_v1_mhi_events),
-+	.event_cfg = modem_qcom_v1_mhi_events,
++	.timeout_ms = 60000,
++	.num_channels = ARRAY_SIZE(mhi_qcom_sdx65_channels),
++	.ch_cfg = mhi_qcom_sdx65_channels,
++	.num_events = ARRAY_SIZE(mhi_qcom_sdx65_events),
++	.event_cfg = mhi_qcom_sdx65_events,
 +};
 +
  static const struct mhi_pci_dev_info mhi_qcom_sdx65_info = {
  	.name = "qcom-sdx65m",
- 	.fw = "qcom/sdx65m/xbl.elf",
+-	.fw = "qcom/sdx65m/xbl.elf",
  	.edl = "qcom/sdx65m/edl.mbn",
  	.edl_trigger = true,
 -	.config = &modem_qcom_v1_mhiv_config,
 +	.config = &modem_qcom_sdx65_mhiv_config,
  	.bar_num = MHI_PCI_DEFAULT_BAR_NUM,
  	.dma_data_width = 32,
++	.mru_default = 16384,
  	.sideband_wake = false,
 +	.no_m3 = true,
  };

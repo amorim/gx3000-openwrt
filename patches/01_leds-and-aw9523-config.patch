@@ -1,0 +1,27 @@
+diff --git a/target/linux/qualcommax/config-6.18 b/target/linux/qualcommax/config-6.18
+index 7875176..ded0303 100644
+--- a/target/linux/qualcommax/config-6.18
++++ b/target/linux/qualcommax/config-6.18
+@@ -217,6 +217,7 @@ CONFIG_IRQ_MSI_IOMMU=y
+ CONFIG_IRQ_MSI_LIB=y
+ CONFIG_IRQ_WORK=y
+ # CONFIG_KPSS_XCC is not set
++CONFIG_LEDS_AW9523=y
+ CONFIG_LEDS_TLC591XX=y
+ CONFIG_LIBFDT=y
+ CONFIG_LOCK_DEBUGGING_SUPPORT=y
+diff --git a/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/01_leds b/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/01_leds
+index f2432b1..8d8b0a8 100644
+--- a/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/01_leds
++++ b/target/linux/qualcommax/ipq50xx/base-files/etc/board.d/01_leds
+@@ -31,6 +31,10 @@ h3c,magic-bx54-eu)
+ 	ucidef_set_led_netdev "wlan2g" "WLAN2G" "blue:wlan-2ghz" "phy0-ap0" "link tx rx"
+ 	ucidef_set_led_netdev "wlan5g" "WLAN5G" "blue:wlan-5ghz" "phy1-ap0" "link tx rx"
+ 	;;
++intelbras,gx3000)
++	ucidef_set_led_netdev "lan2-port-link" "LAN2-PORT-LINK" "90000.mdio-1:01:amber:lan" "lan2" "link_10 link_100 link_1000"
++	ucidef_set_led_netdev "lan2-port-activity" "LAN2-PORT-ACTIVITY" "90000.mdio-1:01:green:lan" "lan2" "tx rx"
++	;;
+ linksys,mr5500)
+ 	ucidef_set_led_netdev "lan1-port-link" "LAN1-PORT-LINK" "90000.mdio-1:00:green:lan" "lan1" "link_10 link_100 link_1000"
+ 	ucidef_set_led_netdev "lan1-port-activity" "LAN1-PORT-ACTIVITY" "90000.mdio-1:00:amber:lan" "lan1" "tx rx"

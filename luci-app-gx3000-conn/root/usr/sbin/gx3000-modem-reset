@@ -1,0 +1,76 @@
+#!/bin/sh
+# Hardware reset & PCIe recovery for Fibocom FM160-EAU (SDX62) via GPIO 43
+# (exposed as /sys/class/leds/gx3000:modem-reset).
+
+LOCKDIR="/tmp/gx3000-modem-reset.lock"
+RESET_LED="/sys/class/leds/gx3000:modem-reset/brightness"
+ROOTPORT="/sys/bus/pci/devices/0001:00:00.0"
+ENDPOINT="/sys/bus/pci/devices/0001:01:00.0"
+
+[ -w "$RESET_LED" ] || {
+	logger -t gx3000-modem-reset "GPIO 43 reset control ($RESET_LED) not available"
+	exit 1
+}
+
+if ! mkdir "$LOCKDIR" 2>/dev/null; then
+	logger -t gx3000-modem-reset "Reset already in progress, skipping"
+	exit 0
+fi
+trap 'rmdir "$LOCKDIR" 2>/dev/null' EXIT
+
+logger -t gx3000-modem-reset "Starting hardware reset of FM160-EAU (GPIO 43)"
+
+# 1. Tear down wan_5g and cleanly detach PCIe endpoint before pulsing reset
+ifdown wan_5g 2>/dev/null || true
+sleep 1
+
+if [ -w /sys/kernel/debug/mhi/mhi0/device_wake ]; then
+	echo put > /sys/kernel/debug/mhi/mhi0/device_wake 2>/dev/null || true
+fi
+
+if [ -e /sys/bus/pci/drivers/mhi-pci-generic/0001:01:00.0 ]; then
+	echo 0001:01:00.0 > /sys/bus/pci/drivers/mhi-pci-generic/unbind 2>/dev/null || true
+	sleep 1
+fi
+
+if [ -w "$ENDPOINT/remove" ]; then
+	echo 1 > "$ENDPOINT/remove" 2>/dev/null || true
+	sleep 1
+fi
+
+# 2. Assert hardware reset pulse on GPIO 43 (HIGH = reset, LOW = run)
+echo 1 > "$RESET_LED"
+sleep 1
+echo 0 > "$RESET_LED"
+logger -t gx3000-modem-reset "Released FM160-EAU reset line; waiting for PCIe link"
+
+# 3. Wait for modem boot & PCIe link training, then rescan root port
+sleep 6
+retries=30
+while [ "$retries" -gt 0 ]; do
+	if [ ! -e "$ENDPOINT" ] && [ -w "$ROOTPORT/rescan" ]; then
+		echo 1 > "$ROOTPORT/rescan" 2>/dev/null || true
+	fi
+	if [ -c /dev/wwan0qmi0 ]; then
+		logger -t gx3000-modem-reset "FM160-EAU recovered (/dev/wwan0qmi0 ready)"
+		break
+	fi
+	retries=$((retries - 1))
+	sleep 2
+done
+
+if [ ! -c /dev/wwan0qmi0 ]; then
+	logger -t gx3000-modem-reset "Timed out waiting for /dev/wwan0qmi0 after hardware reset"
+	exit 1
+fi
+
+# 4. Restart AT daemon / QMI holder and bring wan_5g back up
+rm -f /tmp/gx3000-conn-static.json /tmp/gx3000-conn-slow.json
+[ -x /etc/init.d/gx3000-qmi-hold ] && /etc/init.d/gx3000-qmi-hold restart >/dev/null 2>&1 || true
+[ -x /etc/init.d/qmodem_network ] && /etc/init.d/qmodem_network reload >/dev/null 2>&1 || true
+sleep 2
+if [ "$(uci -q get network.wan_5g.auto)" != "0" ]; then
+	ifup wan_5g >/dev/null 2>&1 || true
+fi
+logger -t gx3000-modem-reset "FM160-EAU recovery complete"
+exit 0

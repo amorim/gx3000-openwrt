@@ -87,7 +87,7 @@ proto_qmi_setup() {
 		return 1
 	}
 
-	[ -n "$delay" ] && sleep "$delay"
+	[ -n "$delay" ] && [ "$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 0)" -lt 45 ] && sleep "$delay"
 
 	device="$(readlink -f $device)"
 	[ -c "$device" ] || {
@@ -102,8 +102,12 @@ proto_qmi_setup() {
 		devpath="$(readlink -f /sys/class/usbmisc/$devname/device/)"
 		ifname="$(ls "$devpath"/net 2>/dev/null)"
 	elif [ -e "/sys/class/wwan/$devname" ]; then
-		ifname="mhi_hwip0"
-		[ -d /sys/class/net/mhi_hwip0 ] || ifname="$(ls /sys/class/net/ 2>/dev/null | grep -m1 "^mhi_hwip")"
+		if [ -d /sys/class/net/rmnet0 ]; then
+			ifname="rmnet0"
+		else
+			ifname="mhi_hwip0"
+			[ -d /sys/class/net/mhi_hwip0 ] || ifname="$(ls /sys/class/net/ 2>/dev/null | grep -m1 "^mhi_hwip")"
+		fi
 	fi
 	[ -n "$ifname" ] || {
 		echo "The interface could not be found."
@@ -270,7 +274,13 @@ proto_qmi_setup() {
 	# Go online
 	uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
 
-	# Set IP format (skip for PCIe MHI wwan, which is always raw-ip)
+	# Set IP format (configure QMAPv5 when rmnet0 is attached on PCIe MHI wwan)
+	if [ -e "/sys/class/wwan/$devname" ] && [ "$ifname" = "rmnet0" ]; then
+		echo "Configuring QMAPv5 aggregation on $ifname"
+		uqmi -s -d "$device" -t 2000 --wda-set-data-format raw-ip \
+			--dl-aggregation-protocol qmapv5 --dl-datagram-max-count 32 --dl-datagram-max-size 16384 \
+			--ul-aggregation-protocol qmapv5 --ul-datagram-max-count 32 --ul-datagram-max-size 16384 > /dev/null 2>&1 || true
+	fi
 	if [ ! -e "/sys/class/wwan/$devname" ]; then
 		uqmi -s -d "$device" -t 1000 --set-data-format 802.3 > /dev/null 2>&1
 		uqmi -s -d "$device" -t 1000 --wda-set-data-format 802.3 > /dev/null 2>&1
@@ -291,7 +301,10 @@ proto_qmi_setup() {
 
 	uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
 
-	uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
+	local init_reg="$(uqmi -s -d "$device" -t 1000 --get-serving-system 2>/dev/null | jsonfilter -e "@.registration" 2>/dev/null)"
+	[ "$init_reg" = "registered" ] || [ "$init_reg" = "searching" ] || {
+		uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
+	}
 
 	# PLMN selection must happen after the call to network-register
 	if [ -n "$mcc" -a -n "$mnc" ]; then
@@ -324,7 +337,7 @@ proto_qmi_setup() {
 
 		if [ "$registration_state" = "searching" ] || [ "$registration_state" = "not_registered" ]; then
 			if [ "$registration_timeout" -lt "$timeout" ] || [ "$timeout" = "0" ]; then
-				[ "$registration_state" = "searching" ] || {
+				[ "$registration_state" = "searching" ] || [ "$registration_timeout" -lt 5 ] || {
 					echo "Device stopped network registration. Restart network registration"
 					uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
 				}
@@ -372,6 +385,7 @@ proto_qmi_setup() {
 			return 1
 		fi
 
+		[ "$ifname" = "rmnet0" ] && uqmi -s -d "$device" -t 1000 --set-client-id wds,"$cid_4" --bind-mux 1 --endpoint-type pcie --endpoint-iface 4 > /dev/null 2>&1 || true
 		uqmi -s -d "$device" -t 1000 --set-client-id wds,"$cid_4" --set-ip-family ipv4 > /dev/null 2>&1
 
 		pdh_4=$(uqmi -s -d "$device" -t 10000 --set-client-id wds,"$cid_4" \
@@ -411,6 +425,7 @@ proto_qmi_setup() {
 			return 1
 		fi
 
+		[ "$ifname" = "rmnet0" ] && uqmi -s -d "$device" -t 1000 --set-client-id wds,"$cid_6" --bind-mux 1 --endpoint-type pcie --endpoint-iface 4 > /dev/null 2>&1 || true
 		uqmi -s -d "$device" -t 1000 --set-client-id wds,"$cid_6" --set-ip-family ipv6 > /dev/null 2>&1
 
 		: "${v6apn:=${apn}}"

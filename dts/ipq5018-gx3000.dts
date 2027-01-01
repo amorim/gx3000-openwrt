@@ -53,6 +53,20 @@
 	};
 
 	/*
+	 * Controllable hardware reset line for Fibocom FM160-EAU (SDX62).
+	 * GPIO 43 HIGH = assert reset, LOW = normal operation (default-state = "off").
+	 */
+	leds {
+		compatible = "gpio-leds";
+
+		modem_reset: modem-reset {
+			label = "gx3000:modem-reset";
+			gpios = <&tlmm 43 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+	};
+
+	/*
 	 * Stock memory layout for QCN6122 userpd3 (wifi2@b00b040):
 	 *   q6_qcn6122_data2@4ed00000  0x1000000 (16 MiB)
 	 *   m3_dump_qcn6122_2@4fd00000 0x0100000 (1 MiB)
@@ -229,6 +243,25 @@
 				reg = <2>;
 				label = "lan2";
 				phy-handle = <&qca8337_1>;
+
+				leds {
+					#address-cells = <1>;
+					#size-cells = <0>;
+
+					led@0 {
+						reg = <0>;
+						color = <LED_COLOR_ID_GREEN>;
+						function = LED_FUNCTION_LAN;
+						default-state = "keep";
+					};
+
+					led@1 {
+						reg = <1>;
+						color = <LED_COLOR_ID_AMBER>;
+						function = LED_FUNCTION_LAN;
+						default-state = "keep";
+					};
+				};
 			};
 		};
 	};
@@ -239,6 +272,100 @@
  *   wifi2 (QCN6122, 0x0b00b040) uses bank 1 (v2m1) -> remove from generic MSI pool.
  *   pcie1 (FM160-EAU, 0x80000000, qcom,msi-gicm-addr 0xb00a040) uses bank 0 (v2m0).
  */
+/* Front panel LEDs on Awinic AW9523B (I2C 0x5b on blsp1_i2c3, reset GPIO 32) */
+&blsp1_i2c3 {
+	pinctrl-0 = <&i2c_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	aw9523_leds: led-controller@5b {
+		compatible = "awinic,aw9523-leds";
+		reg = <0x5b>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		reset-gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
+		awinic,imax = <3>;
+
+		led_wifi: led@20 {
+			reg = <0x20>;
+			color = <LED_COLOR_ID_WHITE>;
+			function = "wifi";
+		};
+
+		led_phone: led@21 {
+			reg = <0x21>;
+			color = <LED_COLOR_ID_WHITE>;
+			function = "phone";
+		};
+
+		led_wan_green: led@22 {
+			reg = <0x22>;
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_WAN;
+		};
+
+		led_wan_amber: led@23 {
+			reg = <0x23>;
+			color = <LED_COLOR_ID_AMBER>;
+			function = LED_FUNCTION_WAN;
+		};
+
+		led_5g_red: led@26 {
+			reg = <0x26>;
+			color = <LED_COLOR_ID_RED>;
+			function = "5g";
+		};
+
+		led_5g_green: led@27 {
+			reg = <0x27>;
+			color = <LED_COLOR_ID_GREEN>;
+			function = "5g";
+		};
+
+		led_5g_blue: led@28 {
+			reg = <0x28>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = "5g";
+		};
+
+		led_4g_red: led@29 {
+			reg = <0x29>;
+			color = <LED_COLOR_ID_RED>;
+			function = "4g";
+		};
+
+		led_4g_green: led@2a {
+			reg = <0x2a>;
+			color = <LED_COLOR_ID_GREEN>;
+			function = "4g";
+		};
+
+		led_4g_blue: led@2b {
+			reg = <0x2b>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = "4g";
+		};
+
+		led_status_red: led@2c {
+			reg = <0x2c>;
+			color = <LED_COLOR_ID_RED>;
+			function = LED_FUNCTION_STATUS;
+		};
+
+		led_status_green: led@2d {
+			reg = <0x2d>;
+			color = <LED_COLOR_ID_GREEN>;
+			function = LED_FUNCTION_STATUS;
+		};
+
+		led_status_blue: led@2e {
+			reg = <0x2e>;
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_STATUS;
+		};
+	};
+};
+
 &v2m1 {
 	/delete-property/ msi-controller;
 };
@@ -338,12 +465,7 @@
 		line-name = "sdx62-power";
 	};
 
-	modem-reset-hog {
-		gpio-hog;
-		gpios = <43 GPIO_ACTIVE_HIGH>;
-		output-low;
-		line-name = "sdx62-reset";
-	};
+	/* GPIO 43 (sdx62-reset) is exposed via gpio-leds (gx3000:modem-reset, default LOW) */
 
 	modem-forceboot-hog {
 		gpio-hog;
@@ -359,11 +481,19 @@
 		line-name = "ap2mdm-status";
 	};
 
-	aw9523-reset-hog {
+	i2c_pins: i2c-state {
+		pins = "gpio33", "gpio34";
+		function = "blsp2_i2c0";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	/* Enable power rail for RJ45 Ethernet port LEDs (stock lan_led_power_control) */
+	lan-led-power-hog {
 		gpio-hog;
-		gpios = <32 GPIO_ACTIVE_HIGH>;
+		gpios = <31 GPIO_ACTIVE_HIGH>;
 		output-high;
-		line-name = "aw9523-reset";
+		line-name = "lan-led-power";
 	};
 };
 

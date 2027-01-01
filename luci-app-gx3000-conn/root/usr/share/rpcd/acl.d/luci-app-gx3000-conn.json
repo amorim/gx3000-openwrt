@@ -1,0 +1,31 @@
+{
+	"luci-app-gx3000-conn": {
+		"description": "Grant access to GX3000 Connection Info dashboard, Band/Cell/5G SA Lock, Multi-WAN policy switcher, and Front LED settings",
+		"read": {
+			"ubus": {
+				"gx3000.conn": [ "status", "bandlock_status" ],
+				"network.interface.wan": [ "status" ],
+				"network.interface.wan6": [ "status" ],
+				"network.interface.wan_5g": [ "status" ],
+				"mwan3": [ "status" ]
+			},
+			"uci": [ "gx3000_leds" ]
+		},
+		"write": {
+			"ubus": {
+				"gx3000.conn": [
+					"set_mwan_policy",
+					"reconnect_5g",
+					"reboot_modem",
+					"reload_leds",
+					"set_rat",
+					"set_bands",
+					"set_5g_sa",
+					"set_celllock",
+					"reset_rf"
+				]
+			},
+			"uci": [ "gx3000_leds" ]
+		}
+	}
+}
