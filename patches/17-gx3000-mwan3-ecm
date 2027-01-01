@@ -18,16 +18,26 @@ esac
 
 # Auto-recover stale QMI WDS sessions on wan_5g (e.g. after AT+GTACT / band/RAT/SA
 # changes or network-initiated bearer drops where netifd still believes wan_5g is up).
+# On QMAPv5 (rmnet0), an unbound default WDS client always reports "disconnected",
+# so query the active bound cid_4 client id when present.
 if [ "$ACTION" = "disconnected" ] && [ "$INTERFACE" = "wan_5g" ] && [ -c /dev/wwan0qmi0 ]; then
 	if [ "$(uci -q get network.wan_5g.auto)" != "0" ]; then
 		NOW=$(date +%s)
 		LAST=$(cat /tmp/gx3000-wan5g-recover.ts 2>/dev/null || echo 0)
 		if [ $((NOW - LAST)) -ge 25 ]; then
-			DATA_ST=$(timeout -k 1 3 uqmi -s -d /dev/wwan0qmi0 -t 1500 --get-data-status 2>/dev/null)
-			IF_UP=$(ifstatus wan_5g 2>/dev/null | jsonfilter -e '@.up' 2>/dev/null)
+			WAN5G_JSON=$(ifstatus wan_5g 2>/dev/null)
+			IF_UP=$(printf '%s' "$WAN5G_JSON" | jsonfilter -e '@.up' 2>/dev/null)
+			CID4=$(printf '%s' "$WAN5G_JSON" | jsonfilter -e '@.data.cid_4' 2>/dev/null)
+			if [ -n "$CID4" ]; then
+				DATA_ST=$(timeout -k 1 3 uqmi -s -d /dev/wwan0qmi0 -t 1500 --set-client-id "wds,$CID4" --get-data-status 2>/dev/null)
+			elif [ -d /sys/class/net/rmnet0 ]; then
+				DATA_ST=""
+			else
+				DATA_ST=$(timeout -k 1 3 uqmi -s -d /dev/wwan0qmi0 -t 1500 --get-data-status 2>/dev/null)
+			fi
 			if [ "$DATA_ST" = '"disconnected"' ] && [ "$IF_UP" = "true" ]; then
 				echo "$NOW" > /tmp/gx3000-wan5g-recover.ts
-				logger -t gx3000-mwan3 "Detected stale QMI WDS session on wan_5g; reconnecting interface"
+				logger -t gx3000-mwan3 "Detected stale QMI WDS session on wan_5g (cid_4=${CID4:-default}); reconnecting interface"
 				(ifdown wan_5g; sleep 1; ifup wan_5g) >/dev/null 2>&1 &
 			fi
 		fi

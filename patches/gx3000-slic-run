@@ -1,0 +1,63 @@
+#!/bin/sh
+# Wrapper for DXS101 SLIC daemon: retries up to 3 times on cold-boot 0x4023 init error.
+
+SLIC_PID=""
+cleanup() {
+	if [ -n "$SLIC_PID" ] && kill -0 "$SLIC_PID" 2>/dev/null; then
+		kill -TERM "$SLIC_PID" 2>/dev/null
+		wait "$SLIC_PID" 2>/dev/null
+	fi
+	exit 0
+}
+trap cleanup TERM INT
+
+reset_slic_gpio() {
+	if [ -w /sys/class/leds/gx3000:slic-reset/brightness ]; then
+		echo 0 > /sys/class/leds/gx3000:slic-reset/brightness
+		sleep 1
+		echo 1 > /sys/class/leds/gx3000:slic-reset/brightness
+		sleep 2
+	fi
+}
+
+attempt=1
+while [ "$attempt" -le 3 ]; do
+	reset_slic_gpio
+	logger -t gx3000-slic "Starting DXS101 slic (attempt $attempt/3)"
+	/opt/slic-arm32/lib/ld-musl-arm.so.1 --library-path /opt/slic-arm32/lib /opt/slic-arm32/bin/slic &
+	SLIC_PID=$!
+
+	# Wait up to 8 seconds for ubus object 'slic' to register
+	ok=0
+	w=0
+	while [ "$w" -lt 8 ]; do
+		if ! kill -0 "$SLIC_PID" 2>/dev/null; then
+			break
+		fi
+		if ubus list slic >/dev/null 2>&1; then
+			ok=1
+			break
+		fi
+		sleep 1
+		w=$((w + 1))
+	done
+
+	if [ "$ok" -eq 1 ]; then
+		logger -t gx3000-slic "DXS101 slic registered on ubus (pid $SLIC_PID)"
+		wait "$SLIC_PID"
+		exit $?
+	fi
+
+	logger -t gx3000-slic "DXS101 slic did not register on attempt $attempt/3, retrying..."
+	if kill -0 "$SLIC_PID" 2>/dev/null; then
+		kill -TERM "$SLIC_PID" 2>/dev/null
+		sleep 1
+		kill -KILL "$SLIC_PID" 2>/dev/null
+		wait "$SLIC_PID" 2>/dev/null
+	fi
+	SLIC_PID=""
+	attempt=$((attempt + 1))
+done
+
+logger -t gx3000-slic "DXS101 slic failed after 3 attempts"
+exit 1

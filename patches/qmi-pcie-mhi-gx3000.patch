@@ -1,5 +1,5 @@
 diff --git a/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh b/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh
-index f924cb6..e73859a 100755
+index f924cb6..048a4f7 100755
 --- a/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh
 +++ b/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh
 @@ -87,7 +87,7 @@ proto_qmi_setup() {
@@ -57,19 +57,30 @@ index f924cb6..e73859a 100755
  			echo "SIM in illegal state - Power-cycling SIM"
  
  			# Try to reset SIM application
-@@ -254,26 +274,37 @@ proto_qmi_setup() {
- 	# Go online
- 	uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
+@@ -248,32 +268,44 @@ proto_qmi_setup() {
+ 	fi
  
+ 	# Cleanup current state if any
+-	uqmi -s -d "$device" -t 1000 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
+-	uqmi -s -d "$device" -t 1000 --set-ip-family ipv6 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
++	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
++	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --set-ip-family ipv6 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
+ 
+ 	# Go online
+-	uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
+-
 -	# Set IP format
 -	uqmi -s -d "$device" -t 1000 --set-data-format 802.3 > /dev/null 2>&1
 -	uqmi -s -d "$device" -t 1000 --wda-set-data-format 802.3 > /dev/null 2>&1
 -	json_load "$(uqmi -s -d "$device" -t 1000 --wda-get-data-format)"
 -	json_get_var dataformat link-layer-protocol
++	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
++
 +	# Set IP format (configure QMAPv5 when rmnet0 is attached on PCIe MHI wwan)
 +	if [ -e "/sys/class/wwan/$devname" ] && [ "$ifname" = "rmnet0" ]; then
++		ip link set dev mhi_hwip0 mtu 16384 up > /dev/null 2>&1 || true
 +		echo "Configuring QMAPv5 aggregation on $ifname"
-+		uqmi -s -d "$device" -t 2000 --wda-set-data-format raw-ip \
++		timeout -k 1 4 uqmi -s -d "$device" -t 2000 --wda-set-data-format raw-ip \
 +			--dl-aggregation-protocol qmapv5 --dl-datagram-max-count 32 --dl-datagram-max-size 16384 \
 +			--ul-aggregation-protocol qmapv5 --ul-datagram-max-count 32 --ul-datagram-max-size 16384 > /dev/null 2>&1 || true
 +	fi
@@ -98,17 +109,18 @@ index f924cb6..e73859a 100755
 +		fi
  	fi
  
- 	uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
+-	uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
++	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
  
 -	uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
-+	local init_reg="$(uqmi -s -d "$device" -t 1000 --get-serving-system 2>/dev/null | jsonfilter -e "@.registration" 2>/dev/null)"
++	local init_reg="$(timeout -k 1 3 uqmi -s -d "$device" -t 1000 --get-serving-system 2>/dev/null | jsonfilter -e "@.registration" 2>/dev/null)"
 +	[ "$init_reg" = "registered" ] || [ "$init_reg" = "searching" ] || {
 +		uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
 +	}
  
  	# PLMN selection must happen after the call to network-register
  	if [ -n "$mcc" -a -n "$mnc" ]; then
-@@ -306,7 +337,7 @@ proto_qmi_setup() {
+@@ -306,7 +338,7 @@ proto_qmi_setup() {
  
  		if [ "$registration_state" = "searching" ] || [ "$registration_state" = "not_registered" ]; then
  			if [ "$registration_timeout" -lt "$timeout" ] || [ "$timeout" = "0" ]; then
@@ -117,7 +129,7 @@ index f924cb6..e73859a 100755
  					echo "Device stopped network registration. Restart network registration"
  					uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
  				}
-@@ -337,7 +368,7 @@ proto_qmi_setup() {
+@@ -337,7 +369,7 @@ proto_qmi_setup() {
  	profile_pdptype="$pdptype"
  	profile_id="${profile:-1}"
  	[ "$profile_pdptype" = "ip" ] && profile_pdptype="ipv4"
@@ -126,7 +138,7 @@ index f924cb6..e73859a 100755
  
  	if [ "$pdptype" = "ip" ]; then
  		[ -z "$autoconnect" ] && autoconnect=1
-@@ -354,15 +385,17 @@ proto_qmi_setup() {
+@@ -354,15 +386,17 @@ proto_qmi_setup() {
  			return 1
  		fi
  
@@ -145,7 +157,7 @@ index f924cb6..e73859a 100755
  			${autoconnect:+--autoconnect})
  
  		# pdh_4 is a numeric value on success
-@@ -386,28 +419,32 @@ proto_qmi_setup() {
+@@ -386,28 +420,32 @@ proto_qmi_setup() {
  	[ "$pdptype" = "ipv6" -o "$pdptype" = "ipv4v6" ] && {
  		cid_6=$(uqmi -s -d "$device" -t 1000 --get-client-id wds)
  		if ! [ "$cid_6" -eq "$cid_6" ] 2> /dev/null; then
@@ -179,7 +191,7 @@ index f924cb6..e73859a 100755
  			uqmi -s -d "$device" -t 1000 --set-client-id wds,"$cid_6" --release-client-id wds > /dev/null 2>&1
  			proto_notify_error "$interface" CALL_FAILED
  			return 1
-@@ -495,7 +532,7 @@ proto_qmi_setup() {
+@@ -495,7 +533,7 @@ proto_qmi_setup() {
  			proto_init_update "$ifname" 1
  			proto_set_keep 1
  			proto_add_ipv4_address "$ip_4" "$subnet_4"

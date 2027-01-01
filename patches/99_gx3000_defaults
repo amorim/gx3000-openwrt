@@ -52,6 +52,12 @@ uci commit luci
 # --- GX3000 Front LEDs daemon & QCA8337N lan2 port LEDs ---
 [ -x /etc/init.d/gx3000-ledd ] && /etc/init.d/gx3000-ledd enable 2>/dev/null || true
 
+# --- DXS101 RJ-11 voice daemons (enabled automatically if user staged /opt/slic-arm32) ---
+if [ -x /opt/slic-arm32/bin/slic ]; then
+	[ -x /etc/init.d/gx3000-slic ] && /etc/init.d/gx3000-slic enable 2>/dev/null || true
+	[ -x /etc/init.d/gx3000-voiced ] && /etc/init.d/gx3000-voiced enable 2>/dev/null || true
+fi
+
 if [ -d /sys/class/leds/90000.mdio-1:01:green:lan ] && [ -z "$(uci -q get system.led_lan2_link)" ]; then
 	uci set system.led_lan2_link=led
 	uci set system.led_lan2_link.name='LAN2-PORT-LINK'

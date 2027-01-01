@@ -64,6 +64,12 @@
 			gpios = <&tlmm 43 GPIO_ACTIVE_HIGH>;
 			default-state = "off";
 		};
+
+		slic_reset: slic-reset {
+			label = "gx3000:slic-reset";
+			gpios = <&tlmm 42 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
 	};
 
 	/*
@@ -488,6 +494,29 @@
 		bias-disable;
 	};
 
+	blsp0_spi_pins: blsp0-spi-state {
+		mux-pins {
+			pins = "gpio10", "gpio11", "gpio12";
+			function = "blsp0_spi";
+			drive-strength = <2>;
+			bias-disable;
+		};
+
+		cs-pins {
+			pins = "gpio13";
+			function = "blsp0_spi";
+			drive-strength = <8>;
+			bias-pull-up;
+			output-high;
+		};
+
+		int-pins {
+			pins = "gpio22";
+			function = "gpio";
+			bias-disable;
+		};
+	};
+
 	/* Enable power rail for RJ45 Ethernet port LEDs (stock lan_led_power_control) */
 	lan-led-power-hog {
 		gpio-hog;
@@ -526,4 +555,20 @@
 
 	memory-region = <&q6_region_qcn6122_2>, <&q6_region_ipq5018>, <&m3_dump_qcn6122_2>;
 	memory-region-names = "q6-region", "m3-region", "m3-dump";
+};
+
+/*
+ * DXS101 FXS SLIC (RJ-11 phone port) on BLSP1 QUP1 SPI (stock blsp0_spi pins,
+ * 4.8 MHz). Audio PCM flows directly between DXS101 and FM160-EAU modem.
+ */
+&blsp1_spi1 {
+	pinctrl-0 = <&blsp0_spi_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	slic@0 {
+		compatible = "silabs,si3210";
+		reg = <0>;
+		spi-max-frequency = <4800000>;
+	};
 };

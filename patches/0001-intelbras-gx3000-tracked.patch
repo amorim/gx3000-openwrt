@@ -32,7 +32,7 @@ index 2509bd3..e309904 100644
  $(eval $(call generate-ipq-wifi-package,h3c_magic-nx30,H3C Magic NX30))
  $(eval $(call generate-ipq-wifi-package,h3c_magic-nx54,H3C Magic NX54))
 diff --git a/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh b/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh
-index f924cb6..e73859a 100755
+index f924cb6..048a4f7 100755
 --- a/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh
 +++ b/package/network/utils/uqmi/files/lib/netifd/proto/qmi.sh
 @@ -87,7 +87,7 @@ proto_qmi_setup() {
@@ -90,19 +90,30 @@ index f924cb6..e73859a 100755
  			echo "SIM in illegal state - Power-cycling SIM"
  
  			# Try to reset SIM application
-@@ -254,26 +274,37 @@ proto_qmi_setup() {
- 	# Go online
- 	uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
+@@ -248,32 +268,44 @@ proto_qmi_setup() {
+ 	fi
  
+ 	# Cleanup current state if any
+-	uqmi -s -d "$device" -t 1000 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
+-	uqmi -s -d "$device" -t 1000 --set-ip-family ipv6 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
++	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
++	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --set-ip-family ipv6 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
+ 
+ 	# Go online
+-	uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
+-
 -	# Set IP format
 -	uqmi -s -d "$device" -t 1000 --set-data-format 802.3 > /dev/null 2>&1
 -	uqmi -s -d "$device" -t 1000 --wda-set-data-format 802.3 > /dev/null 2>&1
 -	json_load "$(uqmi -s -d "$device" -t 1000 --wda-get-data-format)"
 -	json_get_var dataformat link-layer-protocol
++	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
++
 +	# Set IP format (configure QMAPv5 when rmnet0 is attached on PCIe MHI wwan)
 +	if [ -e "/sys/class/wwan/$devname" ] && [ "$ifname" = "rmnet0" ]; then
++		ip link set dev mhi_hwip0 mtu 16384 up > /dev/null 2>&1 || true
 +		echo "Configuring QMAPv5 aggregation on $ifname"
-+		uqmi -s -d "$device" -t 2000 --wda-set-data-format raw-ip \
++		timeout -k 1 4 uqmi -s -d "$device" -t 2000 --wda-set-data-format raw-ip \
 +			--dl-aggregation-protocol qmapv5 --dl-datagram-max-count 32 --dl-datagram-max-size 16384 \
 +			--ul-aggregation-protocol qmapv5 --ul-datagram-max-count 32 --ul-datagram-max-size 16384 > /dev/null 2>&1 || true
 +	fi
@@ -131,17 +142,18 @@ index f924cb6..e73859a 100755
 +		fi
  	fi
  
- 	uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
+-	uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
++	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
  
 -	uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
-+	local init_reg="$(uqmi -s -d "$device" -t 1000 --get-serving-system 2>/dev/null | jsonfilter -e "@.registration" 2>/dev/null)"
++	local init_reg="$(timeout -k 1 3 uqmi -s -d "$device" -t 1000 --get-serving-system 2>/dev/null | jsonfilter -e "@.registration" 2>/dev/null)"
 +	[ "$init_reg" = "registered" ] || [ "$init_reg" = "searching" ] || {
 +		uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
 +	}
  
  	# PLMN selection must happen after the call to network-register
  	if [ -n "$mcc" -a -n "$mnc" ]; then
-@@ -306,7 +337,7 @@ proto_qmi_setup() {
+@@ -306,7 +338,7 @@ proto_qmi_setup() {
  
  		if [ "$registration_state" = "searching" ] || [ "$registration_state" = "not_registered" ]; then
  			if [ "$registration_timeout" -lt "$timeout" ] || [ "$timeout" = "0" ]; then
@@ -150,7 +162,7 @@ index f924cb6..e73859a 100755
  					echo "Device stopped network registration. Restart network registration"
  					uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
  				}
-@@ -337,7 +368,7 @@ proto_qmi_setup() {
+@@ -337,7 +369,7 @@ proto_qmi_setup() {
  	profile_pdptype="$pdptype"
  	profile_id="${profile:-1}"
  	[ "$profile_pdptype" = "ip" ] && profile_pdptype="ipv4"
@@ -159,7 +171,7 @@ index f924cb6..e73859a 100755
  
  	if [ "$pdptype" = "ip" ]; then
  		[ -z "$autoconnect" ] && autoconnect=1
-@@ -354,15 +385,17 @@ proto_qmi_setup() {
+@@ -354,15 +386,17 @@ proto_qmi_setup() {
  			return 1
  		fi
  
@@ -178,7 +190,7 @@ index f924cb6..e73859a 100755
  			${autoconnect:+--autoconnect})
  
  		# pdh_4 is a numeric value on success
-@@ -386,28 +419,32 @@ proto_qmi_setup() {
+@@ -386,28 +420,32 @@ proto_qmi_setup() {
  	[ "$pdptype" = "ipv6" -o "$pdptype" = "ipv4v6" ] && {
  		cid_6=$(uqmi -s -d "$device" -t 1000 --get-client-id wds)
  		if ! [ "$cid_6" -eq "$cid_6" ] 2> /dev/null; then
@@ -212,7 +224,7 @@ index f924cb6..e73859a 100755
  			uqmi -s -d "$device" -t 1000 --set-client-id wds,"$cid_6" --release-client-id wds > /dev/null 2>&1
  			proto_notify_error "$interface" CALL_FAILED
  			return 1
-@@ -495,7 +532,7 @@ proto_qmi_setup() {
+@@ -495,7 +533,7 @@ proto_qmi_setup() {
  			proto_init_update "$ifname" 1
  			proto_set_keep 1
  			proto_add_ipv4_address "$ip_4" "$subnet_4"
@@ -222,10 +234,38 @@ index f924cb6..e73859a 100755
  			proto_add_dns_server "$dns1_4"
  			proto_add_dns_server "$dns2_4"
 diff --git a/target/linux/qualcommax/config-6.18 b/target/linux/qualcommax/config-6.18
-index 7875176..ded0303 100644
+index 7875176..224c62c 100644
 --- a/target/linux/qualcommax/config-6.18
 +++ b/target/linux/qualcommax/config-6.18
-@@ -217,6 +217,7 @@ CONFIG_IRQ_MSI_IOMMU=y
+@@ -27,6 +27,7 @@ CONFIG_ARM64_PLATFORM_DEVICES=y
+ CONFIG_ARM64_TAGGED_ADDR_ABI=y
+ CONFIG_ARM64_VA_BITS=39
+ CONFIG_ARM64_VA_BITS_39=y
++# CONFIG_ARMV8_DEPRECATED is not set
+ CONFIG_ARM_AMBA=y
+ CONFIG_ARM_ARCH_TIMER=y
+ CONFIG_ARM_ARCH_TIMER_EVTSTREAM=y
+@@ -49,8 +50,6 @@ CONFIG_BLK_DEV_LOOP=y
+ CONFIG_BLK_DEV_SD=y
+ CONFIG_BLK_PM=y
+ CONFIG_BUILTIN_RETURN_ADDRESS_STRIPS_PAC=y
+-CONFIG_CC_HAVE_SHADOW_CALL_STACK=y
+-CONFIG_CC_HAVE_STACKPROTECTOR_SYSREG=y
+ # CONFIG_CLK_GLYMUR_DISPCC is not set
+ # CONFIG_CLK_GLYMUR_GCC is not set
+ # CONFIG_CLK_GLYMUR_TCSRCC is not set
+@@ -65,7 +64,9 @@ CONFIG_CLONE_BACKWARDS=y
+ CONFIG_COMMON_CLK=y
+ CONFIG_COMMON_CLK_QCOM=y
+ CONFIG_COMPACT_UNEVICTABLE_DEFAULT=1
+-# CONFIG_COMPAT_32BIT_TIME is not set
++CONFIG_COMPAT=y
++CONFIG_COMPAT_ALIGNMENT_FIXUPS=y
++CONFIG_COMPAT_BINFMT_ELF=y
+ CONFIG_CONTEXT_TRACKING=y
+ CONFIG_CONTEXT_TRACKING_IDLE=y
+ CONFIG_COREDUMP=y
+@@ -217,6 +218,7 @@ CONFIG_IRQ_MSI_IOMMU=y
  CONFIG_IRQ_MSI_LIB=y
  CONFIG_IRQ_WORK=y
  # CONFIG_KPSS_XCC is not set
@@ -233,6 +273,89 @@ index 7875176..ded0303 100644
  CONFIG_LEDS_TLC591XX=y
  CONFIG_LIBFDT=y
  CONFIG_LOCK_DEBUGGING_SUPPORT=y
+@@ -273,15 +275,14 @@ CONFIG_NEED_SG_DMA_LENGTH=y
+ CONFIG_NET_DEVLINK=y
+ CONFIG_NET_DSA=y
+ # CONFIG_NET_DSA_TAG_AN8855_8021Q is not set
+-# CONFIG_NET_DSA_TAG_YT921X_8021Q is not set
+ CONFIG_NET_DSA_TAG_NONE=y
+ CONFIG_NET_DSA_TAG_QCA=y
++# CONFIG_NET_DSA_TAG_YT921X_8021Q is not set
+ CONFIG_NET_EGRESS=y
+ CONFIG_NET_FLOW_LIMIT=y
+ CONFIG_NET_INGRESS=y
+ CONFIG_NET_SELFTESTS=y
+ CONFIG_NET_XGRESS=y
+-CONFIG_NF_CONNTRACK_DSCPREMARK_EXT=y
+ CONFIG_NLS=y
+ CONFIG_NO_HZ_COMMON=y
+ CONFIG_NO_HZ_IDLE=y
+@@ -303,6 +304,7 @@ CONFIG_OF_GPIO=y
+ CONFIG_OF_IRQ=y
+ CONFIG_OF_KOBJ=y
+ CONFIG_OF_MDIO=y
++CONFIG_OLD_SIGSUSPEND3=y
+ CONFIG_PAGE_BLOCK_MAX_ORDER=10
+ CONFIG_PAGE_POOL=y
+ CONFIG_PAGE_SIZE_LESS_THAN_256KB=y
+@@ -416,17 +418,16 @@ CONFIG_QCA807X_PHY=y
+ CONFIG_QCA808X_PHY=y
+ # CONFIG_QCM_DISPCC_2290 is not set
+ # CONFIG_QCM_GCC_2290 is not set
+-# CONFIG_QCOM_80211AX_PPE is not set
+ # CONFIG_QCOM_A53PLL is not set
+ # CONFIG_QCOM_AOSS_QMP is not set
+ CONFIG_QCOM_APCS_IPC=y
+-# CONFIG_QCOM_APM is not set
+ # CONFIG_QCOM_APR is not set
+ CONFIG_QCOM_BAM_DMA=y
+ # CONFIG_QCOM_CLK_APCC_MSM8996 is not set
+ # CONFIG_QCOM_CLK_APCS_MSM8916 is not set
+ # CONFIG_QCOM_COMMAND_DB is not set
+ # CONFIG_QCOM_CPR is not set
++# CONFIG_QCOM_CPR4 is not set
+ # CONFIG_QCOM_CPUCP_MBOX is not set
+ # CONFIG_QCOM_EBI2 is not set
+ # CONFIG_QCOM_EDMA is not set
+@@ -447,7 +448,6 @@ CONFIG_QCOM_PIL_INFO=y
+ # CONFIG_QCOM_PPE is not set
+ # CONFIG_QCOM_Q6V5_ADSP is not set
+ CONFIG_QCOM_Q6V5_COMMON=y
+-# CONFIG_QCOM_Q6V5_MPD is not set
+ # CONFIG_QCOM_Q6V5_MSS is not set
+ # CONFIG_QCOM_Q6V5_PAS is not set
+ # CONFIG_QCOM_Q6V5_WCSS is not set
+@@ -496,7 +496,6 @@ CONFIG_REGMAP=y
+ CONFIG_REGMAP_I2C=y
+ CONFIG_REGMAP_MMIO=y
+ CONFIG_REGULATOR=y
+-# CONFIG_REGULATOR_CPR3 is not set
+ CONFIG_REGULATOR_FIXED_VOLTAGE=y
+ # CONFIG_REGULATOR_VQMMC_IPQ4019 is not set
+ CONFIG_RELOCATABLE=y
+@@ -560,7 +559,6 @@ CONFIG_SERIAL_MCTRL_GPIO=y
+ CONFIG_SERIAL_MSM=y
+ CONFIG_SERIAL_MSM_CONSOLE=y
+ CONFIG_SG_POOL=y
+-CONFIG_SKB_EXTENSIONS=y
+ CONFIG_SMP=y
+ # CONFIG_SM_CAMCC_4450 is not set
+ # CONFIG_SM_CAMCC_6350 is not set
+@@ -621,6 +619,7 @@ CONFIG_SPLIT_PTE_PTLOCKS=y
+ CONFIG_SWIOTLB=y
+ CONFIG_SWPHY=y
+ CONFIG_SYSCTL_EXCEPTION_TRACE=y
++CONFIG_SYSVIPC_COMPAT=y
+ CONFIG_THERMAL=y
+ CONFIG_THERMAL_DEFAULT_GOV_STEP_WISE=y
+ CONFIG_THERMAL_EMERGENCY_POWEROFF_DELAY_MS=0
+@@ -660,3 +659,6 @@ CONFIG_ZONE_DMA32=y
+ CONFIG_ZSTD_COMMON=y
+ CONFIG_ZSTD_COMPRESS=y
+ CONFIG_ZSTD_DECOMPRESS=y
++CONFIG_ARCH_MMAP_RND_COMPAT_BITS=11
++CONFIG_COMPAT_OLD_SIGACTION=y
++CONFIG_COMPAT_32BIT_TIME=y
 diff --git a/target/linux/qualcommax/image/ipq50xx.mk b/target/linux/qualcommax/image/ipq50xx.mk
 index e435e2c..07dd218 100644
 --- a/target/linux/qualcommax/image/ipq50xx.mk

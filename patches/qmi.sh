@@ -268,16 +268,17 @@ proto_qmi_setup() {
 	fi
 
 	# Cleanup current state if any
-	uqmi -s -d "$device" -t 1000 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
-	uqmi -s -d "$device" -t 1000 --set-ip-family ipv6 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
+	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
+	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --set-ip-family ipv6 --stop-network 0xffffffff --autoconnect > /dev/null 2>&1
 
 	# Go online
-	uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
+	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --set-device-operating-mode online > /dev/null 2>&1
 
 	# Set IP format (configure QMAPv5 when rmnet0 is attached on PCIe MHI wwan)
 	if [ -e "/sys/class/wwan/$devname" ] && [ "$ifname" = "rmnet0" ]; then
+		ip link set dev mhi_hwip0 mtu 16384 up > /dev/null 2>&1 || true
 		echo "Configuring QMAPv5 aggregation on $ifname"
-		uqmi -s -d "$device" -t 2000 --wda-set-data-format raw-ip \
+		timeout -k 1 4 uqmi -s -d "$device" -t 2000 --wda-set-data-format raw-ip \
 			--dl-aggregation-protocol qmapv5 --dl-datagram-max-count 32 --dl-datagram-max-size 16384 \
 			--ul-aggregation-protocol qmapv5 --ul-datagram-max-count 32 --ul-datagram-max-size 16384 > /dev/null 2>&1 || true
 	fi
@@ -299,9 +300,9 @@ proto_qmi_setup() {
 		fi
 	fi
 
-	uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
+	timeout -k 1 3 uqmi -s -d "$device" -t 1000 --sync > /dev/null 2>&1
 
-	local init_reg="$(uqmi -s -d "$device" -t 1000 --get-serving-system 2>/dev/null | jsonfilter -e "@.registration" 2>/dev/null)"
+	local init_reg="$(timeout -k 1 3 uqmi -s -d "$device" -t 1000 --get-serving-system 2>/dev/null | jsonfilter -e "@.registration" 2>/dev/null)"
 	[ "$init_reg" = "registered" ] || [ "$init_reg" = "searching" ] || {
 		uqmi -s -d "$device" -t 20000 --network-register > /dev/null 2>&1
 	}

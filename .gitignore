@@ -9,6 +9,7 @@ dump/*.dtb
 dump/*.img
 dump/*.tar.gz
 *.bin
+!slic-blobs/etc/slic/fw_dxs-2.1.3.bin
 *.itb
 *.ubi
 *.squashfs

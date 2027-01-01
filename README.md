@@ -20,6 +20,7 @@ Port do **OpenWrt** para o roteador 5G **Intelbras GX3000**, baseado em **[`kunc
 | **Dados 5G (`wan_5g`)** | Dual-stack **IPv4 + IPv6** via `uqmi` em `/dev/wwan0qmi0` → **`rmnet0` (QMAPv5 `mux_id 1`) sobre `mhi_hwip0` (NSS `rmnet_rx`)**, `rx/tx csum on`, `gro off`, testado em Vivo 5G NR |
 | **Multi-WAN (`mwan3`)** | WAN cabeada (`wan`, métrica `10`) preferida com failover automático para 5G (`wan_5g`, métrica `20`); políticas pré-prontas `prefer_wan`, `prefer_5g`, `wan_only`, `only_5g` e `balanced` + guarda simétrica de IPv6 (`gx3000-sync-ipv6`) |
 | **Interface Web (LuCI)** | Tema padrão **Bootstrap** (com **Footstrap** e **Argon** pré-instalados) + **`luci-app-gx3000-conn` v1.2.0** (painel de conexão estilo Efira, visão compacta no Overview, controle de *band/RAT/PCI lock* e `5G SA`, e configuração do LED RGB) + **`qmodem`** |
+| **Telefonia RJ-11 (VoLTE)** | **DXS101 FXS SLIC** embutido e habilitado por padrão (tom de discagem, DTMF, `AT+CLCC`, chamada e desligamento) com runtime ARM32 (`slic-blobs/`), `gx3000-slic-run` e `gx3000-voiced`; **VoLTE TIM Brasil (`724-02`) validado** após ajuste pontual de EFS no modem (ver [seção dedicada](#telefonia-rj-11-e-volte-na-tim-brasil)) |
 | **Desempenho 5G (Tier 2)** | **698,48 Mbps DL / 106,79 Mbps UL** (pico 6s **801,8 Mbps**, agregação QMAPv5 **10,7×**, `0` falhas em `rmnet_rx`) — equivalente ao firmware original Intelbras (ver [Comparativo de desempenho](#desempenho-5g-tier-2-qmapv5-vs-firmware-original)) |
 | **Utilitários** | `btop`, `ip-full`, `ethtool`, `coreutils-timeout`, `kmod-rmnet` |
 
@@ -68,9 +69,9 @@ Build gerada a partir de `kuncy7/openwrt-nss-edma` (`c3po-tag-8021q`, commit `5c
 
 | Arquivo | Tamanho | SHA-256 | Finalidade |
 |---|---:|---|---|
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi` | `23.724.032 B` | `c7c3763e6befdab98cc2987dd247ff44bfa5e69e73fbce42d74a6653e1ff2a48` | **Primeira instalação via SSH (`ubiformat`)** |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-sysupgrade.bin` | `22.518.028 B` | `7b61157261c81d46bc83fb216cd00ac7e7b13cd7e5ebea6b1da000502af359ce` | Atualizações futuras via `sysupgrade` |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-initramfs-uImage.itb` | `22.261.508 B` | `7a95c418638bec797506f120123bd4126a5f7e62c892223bd1d6e290cbe8cb3e` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi` | `23.986.176 B` | `10af4648f971766d3efea160a88e879cc7cc2b8b7cbf5df5d01b6ed57dbc3a00` | **Primeira instalação via SSH (`ubiformat`)** |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-sysupgrade.bin` | `22.886.668 B` | `010ddcabe389aa81c9a106e3816ea0a122d341e31e45beb2ec32adab84efb11c` | Atualizações futuras via `sysupgrade` |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-initramfs-uImage.itb` | `22.662.660 B` | `61bde0b7f0fe820e1e4d616dd6933b8ab676ba3c72e077b340f449c3924b699e` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
 | `SHA256SUMS.txt` | — | — | Lista de hashes SHA-256 para validação |
 
 ---
@@ -113,7 +114,7 @@ No roteador, valide o hash da imagem e confira o layout das partições MTD:
 
 ```sh
 sha256sum /tmp/openwrt-qualcommax-ipq50xx-intelbras_gx3000-squashfs-factory.ubi
-# Esperado: c7c3763e6befdab98cc2987dd247ff44bfa5e69e73fbce42d74a6653e1ff2a48
+# Esperado: 10af4648f971766d3efea160a88e879cc7cc2b8b7cbf5df5d01b6ed57dbc3a00
 
 cat /proc/mtd
 ```
@@ -305,6 +306,71 @@ O patch [`patches/940-net-mhi_net-copy-tx-skb-for-dma-isolation.patch`](patches/
 
 ---
 
+## Telefonia RJ-11 e VoLTE na TIM Brasil
+
+### Arquitetura do RJ-11 (DXS101 FXS SLIC)
+
+A porta RJ-11 do GX3000 usa um SLIC **DXS101** (`Version 1.2, Step A11`) controlado via SPI em *userspace* (`blsp1_spi1` / `/dev/spidev1.0`, `4,8 MHz`, reset ativo-baixo na **GPIO `42`**), com áudio PCM ligado **diretamente** ao modem Fibocom FM160-EAU (ativado via `AT+GTPCMOUT=1`).
+
+- **Kernel:** requer `CONFIG_COMPAT=y` (e subopções ARM32) + `kmod-spi-dev` + nós `&blsp1_spi1` / `slic-reset` no DTS.
+- **Runtime ARM32 embutido na imagem (`slic-blobs/`):** `slic`, `libdxs.so`, `fw_dxs-2.1.3.bin`, `/etc/config/slic` e as libs `musl` ARM32 necessárias já vêm empacotados em `/opt/slic-arm32/` e `/etc/slic/` (~812 KB). Ao copiar `slic-blobs/` para um checkout/build em Linux, recrie os symlinks `ld-musl-arm.so.1 -> libc.so` e `libjson-c.so.2 -> libjson-c.so.2.0.1` (já presentes na imagem de release). *(Nota: esses arquivos são binários proprietários do fabricante, incluídos separados do código GPL-2.0 apenas para viabilizar telefonia RJ-11 fora da caixa.)*
+- **`gx3000-slic-run` (`START=98`):** aguarda `/dev/spidev1.0` e `/var/run/ubus/ubus.sock`, cria os symlinks `/dev/spidev32766.0` e `/var/run/ubus.sock`, pulsa a GPIO `42` e tenta reiniciar automaticamente até `3×` caso o DXS101 retorne o erro de boot frio `0x4023`.
+- **`gx3000-voiced` (`START=99`):** roteia todos os comandos AT pelo `at-daemon.sendat` do `qmodem` (evitando disputa em `/dev/wwan0at0`), inicializa `AT+GTPCMOUT=1`, `AT+CLIP=1`, `AT+CAVIMS=1` e `AT+CVMOD=3`, filtra `AT+CLCC` para chamadas de voz (`mode == 0`) e publica `at_ril` / eventos `ril_call` para o `slic` (emitindo `END` imediatamente se `ATD` retornar erro).
+
+### Correção do VoLTE na TIM Brasil (`724-02` / `724-03` / `724-04`)
+
+#### Sintoma e causa raiz
+Com chip **TIM Brasil (`724-02`)**, mesmo com `CID 2 = ims` ativo e P-CSCFs recebidos, **tanto o OpenWrt quanto o firmware original Intelbras** derrubavam as chamadas para 3G (CSFB), e o `QMI IMSA` (`0x0020`) reportava **`408 Request Timeout`**:
+
+- O modem **FM160-EAU (`89612.1000.00.03.05.22`)** trava a seleção de perfil PDC em `ROW_Commercial` / `SW_DEFAULT` (`mcfg_autoselect_by_uim = 0x07`).
+- Pelo `QMI PDC` (`0x24`), `SET_SELECTED` rejeita os outros 17 MBNs armazenados — incluindo `TIM_Brazil_Commercial` — com `0x0003` (`INTERNAL`), mesmo em `AT+CFUN=0`/`4`.
+- Alterar `PDC SET_FEATURE` para `flex_mapping=0` oculta os outros 17 perfis da lista PDC (erro `0x0029`).
+- Além disso, o servidor IMS da TIM pode parar temporariamente de responder após várias tentativas falhas de registro (basta aguardar o *backoff* e testar com um único ciclo `AT+CFUN=4`/`1`).
+
+#### Diff exato entre `TIM_Brazil_Commercial` e `ROW_Commercial`
+Os arquivos `mcfg_sw.mbn` foram extraídos diretamente da imagem oficial `FM160-EAU-TIM` (`89612.1000.00.03.05.22`, contêiner `obif` → `NON-HLOS.ubi`):
+- `/readonly/firmware/image/modem_pr/mcfg/configs/mcfg_sw/generic/LATAM/TIM/Commercial/Brazil/mcfg_sw.mbn` (`45.332 B`)
+- `/readonly/firmware/image/modem_pr/mcfg/configs/mcfg_sw/generic/common/ROW/Commercial/mcfg_sw.mbn` (`51.124 B`)
+
+Os arquivos `ims_user_agent` e `ims_sip_config` são **idênticos** nos dois perfis. No EFS do modem (acessado via porta USB DIAG do próprio FM160-EAU, `USB\VID_2CB7&PID_0104&MI_00`), apenas **2 arquivos persistentes** foram suficientes para registrar VoLTE na TIM — **sem** alterar `mcfg_autoselect_by_uim`, `ims_user_agent` ou sair de `ROW_Commercial`:
+
+| Arquivo EFS (slot 0 / base, sem `_Subscription01`) | Offset (0-based) | Original (`ROW_Commercial`) | Novo (`TIM_Brazil_Commercial`) |
+|---|---|---:|---:|
+| `/nv/item_files/ims/qp_ims_common_config` | `0x001` | `0x40` | **`0x00`** |
+| `/nv/item_files/ims/qp_ims_reg_config_db` | `0x001` | `0x00` | **`0x10`** |
+| `/nv/item_files/ims/qp_ims_reg_config_db` | `0x002` | `0x41` | **`0x10`** |
+| `/nv/item_files/ims/qp_ims_reg_config_db` | `0x008` | `0x88` | **`0xc8`** |
+| `/nv/item_files/ims/qp_ims_reg_config_db` | `0x0a8` | `0xf2` | **`0x00`** |
+
+*(O arquivo `qp_ims_service_enablement_config` foi revertido pelo modem após reboot e **não** foi necessário para o registro na TIM. Os backups completos originais de `/nv/item_files/ims` e `/nv/item_files/mcfg` devem sempre ser feitos antes de qualquer alteração.)*
+
+#### Procedimento via `EfsTools` (Windows, porta DIAG do modem)
+
+1. **Backup obrigatório:**
+   ```powershell
+   EfsTools.exe downloadDirectory -i /nv/item_files/ims -o efs_ims_backup
+   EfsTools.exe downloadDirectory -i /nv/item_files/mcfg -o efs_mcfg_backup
+   ```
+   *(No `EfsTools 0.14`, defina `port="COMx"` em `EfsTools.dll.config`.)*
+2. **Gravação dos 2 arquivos** (arquivos regulares, **sem** `-t` e com `-n` para sobrescrever os existentes):
+   ```powershell
+   EfsTools.exe writeFile -n -i tim_efs\nv\item_files\ims\qp_ims_common_config -o /nv/item_files/ims/qp_ims_common_config
+   EfsTools.exe writeFile -n -i tim_efs\nv\item_files\ims\qp_ims_reg_config_db -o /nv/item_files/ims/qp_ims_reg_config_db
+   ```
+   > **Cuidados com o `EfsTools 0.14` no SDX62:**
+   > - A mensagem `Critical error. EFS error. Code = 306` vem de `EFS_SYNC_NO_WAIT` (opcode `48`) não suportado/remoto nessa build e **não** significa falha na gravação — sempre confirme lendo de volta com `EfsTools.exe readFile`.
+   > - O `EfsTools 0.14` aplica modo `0x8309` (`777` decimal em vez de `0777` octal) ao gravar; restaure o modo original **`0x81FF`** via `EFS2_DIAG_CHMOD` (subsys `0x13`, cmd `0x12`, `mode = 0x01FF`) e verifique com `EFS_STAT` / `listDirectory`.
+3. **Reiniciar o GX3000** (e, se ainda estiver em *backoff*, aguardar alguns minutos e fazer um único ciclo `AT+CFUN=4` → `AT+CFUN=1`).
+
+#### Resultado verificado ao vivo
+- **`AT+CIREG?`:** `+CIREG: 0,1`
+- **`QMI IMSA 0x0020`:** `status=REGISTERED (2)`, `tech=WWAN (1)`
+- **`QMI IMSA 0x0021`:** `VOICE = AVAIL (2)`, `SMS = AVAIL (2)`
+- **`AT+COPS?`:** `+COPS: 0,0,"TIM",13` (`EN-DC` 4G + 5G NSA)
+- **Chamada real pela porta RJ-11:** funcionando via **VoLTE**, sem queda para 3G.
+
+---
+
 ## Estrutura do repositório
 
 ```text
@@ -331,8 +397,13 @@ gx3000-openwrt/
 │   ├── 99_gx3000_defaults            # uci-defaults: WAN/5G, mwan3, IPv6, LEDs, temas e QModem
 │   ├── gx3000-modem-pcie             # init.d (START=20): rescan PCIe do modem FM160-EAU
 │   ├── gx3000-qmi-hold               # init.d (START=19): mantém /dev/wwan0qmi0 aberto (O_WRONLY)
+│   ├── gx3000-slic                   # init.d (START=98): inicia o daemon DXS101 SLIC
+│   ├── gx3000-slic-run               # Wrapper com retry automático contra erro de boot frio 0x4023
+│   ├── gx3000-voiced                 # init.d (START=99): inicia a ponte ubus at_ril <-> qmodem at-daemon
+│   ├── gx3000-voiced.uc              # Daemon ucode de voz (AT+GTPCMOUT, AT+CLCC mode 0, ril_execute/ril_call)
 │   ├── qmi.sh                        # /lib/netifd/proto/qmi.sh adaptado para PCIe MHI + QMAPv5
 │   └── qmi-pcie-mhi-gx3000.patch     # Diff mínimo contra o qmi.sh upstream do uqmi
+├── slic-blobs/                       # Runtime ARM32 proprietário do SLIC DXS101 (/opt/slic-arm32, /etc/slic, /etc/config/slic)
 ├── notes/reference/                  # DTS de referência do openwrt-nss-edma
 └── out/
     ├── config.buildinfo              # Configuração usada na build
@@ -346,6 +417,7 @@ gx3000-openwrt/
 
 ## Próximos passos
 
+- Habilitar o controlador USB do IPQ5018 (`dwc3` + `usbphy0`/`usbphy1` no DTS + `kmod-usb3`/`kmod-usb-dwc3-qcom`) caso seja necessário usar USB host pelo OpenWrt.
 - Ajustar (opcionalmente) a taxa de blink hardware do LED de LAN (`qca8k-leds.c` `4 Hz` → `8 Hz`) para igualar visualmente a responsividade do LED de WAN (`50 ms`).
 - Avaliar pinagem de IRQ `IP_HW0` DL para CPU1 + `rps_cpus=2` (como no stock) e recuperação de PCIe root port após reset via GPIO 43.
 - Configurar WPA2/WPA3 padrão em `radio0` (2,4 GHz) e `radio1` (5 GHz `HE160`) conforme desejado.

@@ -32,7 +32,7 @@ jansson4 - 2.15.1-r1
 jq - 1.8.2-r1
 jshn - 2026.11.27~18441876-r1
 jsonfilter - 2026.03.16~b9034210-r1
-kernel - 6.18.68~7fc459708eca97cae52574481a8e5487-r1
+kernel - 6.18.68~86850ed16ae16e67b743560d1bad8584-r1
 kmod-ath11k - 6.18.68.7.2-r23
 kmod-ath11k-ahb - 6.18.68.7.2-r23
 kmod-cfg80211 - 6.18.68.7.2-r23
@@ -116,6 +116,7 @@ kmod-qrtr-smd - 6.18.68-r1
 kmod-rmnet - 6.18.68-r1
 kmod-rtl8367s-nss - 6.18.68-r1
 kmod-slhc - 6.18.68-r1
+kmod-spi-dev - 6.18.68-r1
 kmod-thermal - 6.18.68-r1
 kmod-udptunnel4 - 6.18.68-r1
 kmod-udptunnel6 - 6.18.68-r1
