@@ -1,0 +1,5 @@
+# The control port of the GX3000. The page still asks to confirm it once, in Settings.
+grep -q 'intelbras,gx3000' /proc/device-tree/compatible 2>/dev/null || exit 0
+[ "$(uci -q get lpac.uqmi.device)" = /dev/cdc-wdm0 ] && uci set lpac.uqmi.device=/dev/wwan0qmi0
+uci -q get lpac.gx3000 >/dev/null || uci set lpac.gx3000=gx3000
+uci commit lpac

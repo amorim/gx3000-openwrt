@@ -1,0 +1,137 @@
+#!/usr/bin/ucode
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+// Takes the place of uqmi for lpac on the Intelbras GX3000. Its FM160 modem answers "Access denied"
+// when QMI opens the eSIM application of the card, and refuses AT+CCHO, but accepts AT+CSIM. This
+// takes the five requests of lpac's uqmi driver and sends them with AT+CSIM through at-daemon.
+'use strict';
+
+import { connect } from 'ubus';
+import { cursor } from 'uci';
+import * as fs from 'fs';
+
+const STATE = '/var/run/lpac-gx3000.json';
+const uci = cursor();
+const OBJECT = uci.get('lpac', 'gx3000', 'object') || 'at-daemon';
+const PORT = uci.get('lpac', 'gx3000', 'port') || '/dev/wwan0at0';
+
+function fail(text) {
+	// lpac looks for a JSON object in the output, so this is a failure to it.
+	print(text, '\n');
+	system([ 'logger', '-t', 'lpac-gx3000', text ]);
+	exit(1);
+}
+
+// The lpac process that runs this, or 0 when started by hand.
+function owner() {
+	let pid = 'self';
+	for (let i = 0; i < 6; i++) {
+		const m = match(fs.readfile(`/proc/${pid}/stat`) || '', /^[0-9]+ \((.*)\) . ([0-9]+) /);
+		if (!m) break;
+		if (i && m[1] == 'lpac') return int(pid);
+		pid = m[2];
+		if (int(pid) <= 1) break;
+	}
+	return 0;
+}
+
+function load() {
+	try { return json(fs.readfile(STATE)) || {}; } catch (e) { return {}; }
+}
+
+function save(state) {
+	if (!fs.writefile(STATE, sprintf('%J', state))) fail('cannot write ' + STATE);
+}
+
+// Sends one APDU and returns the answer of the card with its status word, or null. It is never
+// sent again: the card may have taken it, and a repeated block would spoil a profile.
+function csim(apdu, seconds) {
+	const bus = connect(null, seconds + 15);
+	const reply = bus?.call(OBJECT, 'sendat', {
+		at_port: PORT, at_cmd: sprintf('AT+CSIM=%d,"%s"', length(apdu), apdu), timeout: seconds
+	});
+	const m = match(reply?.response || '', /\+CSIM: *([0-9]+) *, *"?([0-9A-Fa-f]+)"?/);
+	if (!m || int(m[1]) != length(m[2]) || length(m[2]) < 4 || length(m[2]) % 2) return null;
+	return uc(m[2]);
+}
+
+// The class byte with the logical channel in it: 1 to 3, or 4 to 19 (ISO 7816-4).
+function class_byte(cla, channel) {
+	return channel <= 3 ? (cla & 0xbc) | channel : (cla & 0xb0) | 0x40 | (channel - 4);
+}
+
+function close_channel(channel) {
+	// The FM160 wants the form with Le.
+	return csim(sprintf('007080%02X00', channel), 30) == '9000';
+}
+
+const opt = {};
+for (let i = 0; i < length(ARGV); i++) {
+	if (ARGV[i] in [ '--uim-channel-open', '--uim-channel-id', '--uim-apdu-send', '--get-client-id',
+	                 '--release-client-id', '--set-client-id' ])
+		opt[ARGV[i]] = ARGV[++i] || '';
+	else if (ARGV[i] == '--uim-channel-close')
+		opt[ARGV[i]] = true;
+}
+
+const me = owner();
+const state = load();
+
+if (opt['--get-client-id']) {
+	if (state.owner && state.owner != me && trim(fs.readfile(`/proc/${state.owner}/comm`) || '') == 'lpac')
+		fail('another lpac is using the card');
+	// Left open by an lpac that was killed.
+	if (state.channel) close_channel(state.channel);
+	save({ owner: me });
+	print('1\n');
+	exit(0);
+}
+
+// Releasing also closes the channel: lpac does not always ask for it.
+if (opt['--release-client-id']) {
+	if (state.owner == me) {
+		if (state.channel) close_channel(state.channel);
+		fs.unlink(STATE);
+	}
+	exit(0);
+}
+
+if (state.owner != me) fail('no session with the card');
+
+if (opt['--uim-channel-open']) {
+	const aid = opt['--uim-channel-open'];
+	if (!match(aid, /^([0-9A-Fa-f][0-9A-Fa-f]){5,16}$/)) fail('invalid application');
+	const opened = csim('0070000001', 30);
+	const channel = match(opened || '', /^[01][0-9A-F]9000$/) ? hex(substr(opened, 0, 2)) : 0;
+	if (!channel) fail('the card did not open a channel: ' + (opened || 'no answer'));
+	save({ owner: me, channel });
+	const status = substr(csim(sprintf('%02XA40400%02X%s00', class_byte(0, channel), length(aid) / 2, uc(aid)), 30) || '', -4);
+	if (!match(status, /^(9000|61..)$/)) {
+		close_channel(channel);
+		save({ owner: me });
+		fail(status == '6A82' ? 'this card has no eSIM application (6A82)'
+		                      : 'the card refused the eSIM application: ' + (status || 'no answer'));
+	}
+	printf('%J\n', { channel_id: channel });
+	exit(0);
+}
+
+const channel = int(opt['--uim-channel-id']);
+if (!channel || channel != state.channel) fail('this channel is not open');
+
+if (opt['--uim-channel-close']) {
+	close_channel(channel);
+	save({ owner: me });
+	exit(0);
+}
+
+let apdu = uc(opt['--uim-apdu-send'] || '');
+if (!match(apdu, /^[0-9A-F]+$/) || length(apdu) % 2 || length(apdu) < 8 || length(apdu) > 522) fail('invalid command for the card');
+apdu = sprintf('%02X', class_byte(hex(substr(apdu, 0, 2)), channel)) + substr(apdu, 2);
+
+// The last block of a STORE DATA makes the card install a whole piece of the profile, which can
+// take more than a minute.
+const last = substr(apdu, 2, 2) == 'E2' && hex(substr(apdu, 4, 2)) >= 0x80;
+const answer = csim(apdu, last ? 180 : 30);
+if (!answer) fail(sprintf('no answer from the card to %s (%d bytes)', substr(apdu, 0, 8), length(apdu) / 2));
+printf('%J\n', { response: answer });
