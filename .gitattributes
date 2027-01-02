@@ -17,3 +17,5 @@ patches/00-gx3000-qmap text eol=lf
 patches/99-gx3000-ecm-mwan3.conf text eol=lf
 luci-app-gx3000-conn/root/usr/sbin/* text eol=lf
 luci-app-gx3000-conn/root/etc/init.d/* text eol=lf
+lpac-gx3000/** text eol=lf
+luci-app-lpac/** text eol=lf

@@ -306,6 +306,24 @@ O patch [`patches/940-net-mhi_net-copy-tx-skb-for-dma-isolation.patch`](patches/
 
 ---
 
+## Pacotes opcionais: eSIM
+
+`luci-app-lpac` e `lpac-gx3000` leem, baixam, trocam e excluem perfis de um **chip eSIM físico e regravável** no SIM 1, pela página **Services > eSIM Manager**. Um chip comum não tem perfis para gerenciar.
+
+- **Acesso ao chip:** o FM160-EAU recusa o aplicativo de eSIM por QMI e não aceita `AT+CCHO`. Um adaptador usa `AT+CSIM` pelo `at-daemon` do QModem, só no GX3000 (detalhes em [`lpac-gx3000/README.md`](lpac-gx3000/README.md)).
+- **Troca de perfil:** o modem é recarregado (`AT+CFUN=0`/`1`) e a internet móvel para por cerca de um minuto.
+- **Certificados:** os servidores de eSIM usam uma extensão crítica que o mbedTLS recusa. Por isso o `lpac` usa `libcurl-gnutls`; o resto do sistema não muda.
+
+Para incluir na build, copie as duas pastas para `package/custom/` e selecione a página, que traz o `lpac-gx3000`:
+
+```sh
+echo 'CONFIG_PACKAGE_luci-app-lpac=y' >> .config && make defconfig
+```
+
+O feed `packages` também tem um `lpac`, que não alcança o chip neste modem. Por isso o pacote daqui tem outro nome, e os dois não podem ser instalados juntos. A página e o adaptador são mantidos em [gx3000-esim](https://github.com/diogosilvan/gx3000-esim), um fork de [tsaQB/luci-app-lpac](https://github.com/tsaQB/luci-app-lpac) (Apache-2.0); o `lpac` é AGPL-3.0/LGPL-2.0.
+
+---
+
 ## Telefonia RJ-11 e VoLTE na TIM Brasil
 
 ### Arquitetura do RJ-11 (DXS101 FXS SLIC)
@@ -382,6 +400,8 @@ gx3000-openwrt/
 │   ├── gx3000-hw-inventory.txt       # Inventário não sensível (/proc/mtd, cmdline, dmesg, rede)
 │   └── dtc-warnings.txt              # Avisos do dtc ao decompilar o DTB stock
 ├── luci-app-gx3000-conn/             # Pacote LuCI v1.2.0 (painel Efira-style, band/PCI lock, LED RGB, gx3000-sync-ipv6)
+├── luci-app-lpac/                    # Opcional: página de eSIM (Services > eSIM Manager)
+├── lpac-gx3000/                      # Opcional: lpac 2.3.0 com acesso ao chip por AT+CSIM
 ├── patches/
 │   ├── 0001-intelbras-gx3000-tracked.patch # Alterações rastreadas no openwrt-nss-edma
 │   ├── 00-gx3000-qmap                # hotplug.d/net: cria rmnet0 (QMAPv5, csum on, gro off) em mhi_hwip0
