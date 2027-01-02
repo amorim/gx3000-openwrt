@@ -139,6 +139,22 @@ function parse_psrat(raw) {
 	return null;
 }
 
+function parse_cireg(raw) {
+	if (!raw)
+		return null;
+	for (let line in split(raw, '\n')) {
+		let m = match(trim(line), /^\+CIREG:\s*\d+,\s*(\d+)(,\s*([0-9A-Fa-f]+))?/);
+		if (m) {
+			let reg = int(m[1]);
+			return {
+				registered: (reg == 1),
+				reg_info: reg
+			};
+		}
+	}
+	return null;
+}
+
 function parse_gtccinfo(raw) {
 	let res = { serving: null, endc_nr: null, is_endc: false, neighbors: [] };
 	if (!raw)
@@ -779,10 +795,12 @@ function collect_modem() {
 	let at_ca = [];
 	let at_rx = [];
 	let psrat = null;
+	let ims = null;
 	let modem_temp = slow ? slow.modem_temp_c : null;
 	let voltage_mv = slow ? slow.voltage_mv : null;
 	if (has_at) {
 		psrat = parse_psrat(run_at('AT+PSRAT?'));
+		ims = parse_cireg(run_at('AT+CIREG?'));
 		at_cc = parse_gtccinfo(run_at('AT+GTCCINFO?'));
 		at_ca = parse_gtcainfo(run_at('AT+GTCAINFO?'));
 		at_rx = parse_gtrxpwr(run_at('AT+GTRXPWR?'));
@@ -838,6 +856,7 @@ function collect_modem() {
 		cell_location: cell_loc,
 		lte_ca: lte_ca,
 		psrat: psrat,
+		ims: ims,
 		at_cells: at_cc,
 		at_carriers: at_ca,
 		rx_chains: rx_chains,

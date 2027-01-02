@@ -671,6 +671,8 @@ return view.extend({
 		/* Header */
 		var regChipCls = radio.reg === 'registered' ? 'ef-chip good' : 'ef-chip warn';
 		var regText = radio.reg === 'registered' ? (radio.roaming ? 'Roaming' : 'Registered') : radio.reg;
+		var imsInfo = modem.ims || null;
+		var imsChip = imsInfo ? E('span', { 'class': imsInfo.registered ? 'ef-chip good' : 'ef-chip warn' }, imsInfo.registered ? 'IMS Registered' : 'IMS Unregistered') : '';
 
 		var head = E('div', { 'class': 'ef-head' }, [
 			E('div', { 'class': 'ef-brand' }, [
@@ -684,7 +686,8 @@ return view.extend({
 					E('span', {}, '·'),
 					E('strong', { 'style': 'color:var(--ef-ink)' }, radio.carrier),
 					radio.plmn ? E('span', {}, 'PLMN ' + radio.plmn) : '',
-					E('span', { 'class': regChipCls }, regText)
+					E('span', { 'class': regChipCls }, regText),
+					imsChip
 				])
 			]),
 			E('div', { 'class': 'ef-acts' }, [
@@ -828,6 +831,13 @@ return view.extend({
 				E('div', { 'class': 'ef-f' }, [
 					E('span', {}, 'SIM State'),
 					E('b', {}, (modem.sim && modem.sim.card_application_state) ? modem.sim.card_application_state : '—')
+				]),
+				E('div', { 'class': 'ef-f' }, [
+					E('span', {}, 'IMS Status'),
+					E('b', {
+						'style': imsInfo ? ('color:' + (imsInfo.registered ? 'var(--ef-good)' : 'var(--ef-warn)')) : null,
+						'class': imsInfo ? null : 'muted'
+					}, imsInfo ? (imsInfo.registered ? 'Registered' : 'Unregistered') : '—')
 				])
 			])
 		]);
