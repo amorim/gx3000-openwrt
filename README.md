@@ -371,6 +371,24 @@ Os arquivos `ims_user_agent` e `ims_sip_config` são **idênticos** nos dois per
 
 ---
 
+## Pacote opcional: telefone SIP por VoWiFi
+
+`gx3000-vowifi` registra o chip no **VoWiFi da operadora** e oferece a linha como ramal SIP na rede local, para aplicativos e telefones IP, com a página **Services > Telefone SIP**.
+
+- **Vem desligado.** Enquanto está desligado, o RJ-11 e o `gx3000-voiced` funcionam normalmente. Ao ligar, o `gx3000-voiced` para e a voz do modem é desativada, porque a operadora divide as chamadas entre dois registros; **o RJ-11 não faz nem recebe ligações**. Desligar devolve tudo ao RJ-11.
+- **Números de emergência são recusados.** Mantenha outro telefone.
+- **Operadoras:** no GX3000, testado na Vivo (`724-11`), com chamadas nos dois sentidos. Outras dependem do VoWiFi da linha.
+
+Para incluir na build, copie a pasta para `package/custom/` e selecione o pacote:
+
+```sh
+echo 'CONFIG_PACKAGE_gx3000-vowifi=y' >> .config && make defconfig
+```
+
+O programa (`mdd-phone`, AGPL-3.0, cerca de 14 MB) vem compilado das [releases do router-phone](https://github.com/diogosilvan/router-phone/releases), com o hash conferido pelo `Makefile`, porque os codecs AMR não estão nos feeds do OpenWrt. O código e a receita de compilação estão nesse repositório.
+
+---
+
 ## Estrutura do repositório
 
 ```text
@@ -378,6 +396,7 @@ gx3000-openwrt/
 ├── dts/
 │   ├── gx3000-stock.dts              # Device tree original decompilado (3.223 linhas)
 │   └── ipq5018-gx3000.dts            # DTS OpenWrt funcional (GPIOs sdx62 + QCN6122 userpd3 + AW9523B + QCA8337N LEDs)
+├── gx3000-vowifi/                    # Opcional: telefone SIP por VoWiFi (Services > Telefone SIP)
 ├── dump/
 │   ├── gx3000-hw-inventory.txt       # Inventário não sensível (/proc/mtd, cmdline, dmesg, rede)
 │   └── dtc-warnings.txt              # Avisos do dtc ao decompilar o DTB stock
