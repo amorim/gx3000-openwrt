@@ -217,16 +217,16 @@ function parse_gtccinfo(raw) {
 				let raw_rsrp = int(p[12]);
 				let raw_rsrq = int(p[13]);
 				entry.sinr = (raw_sinr > 0 && raw_sinr != 255 && raw_sinr != 999) ? (raw_sinr / 2.0 - 23.5) : null;
-				entry.rsrp = (raw_rsrp != 255 && raw_rsrp != 999) ? (raw_rsrp - 157) : null;
-				entry.rsrq = (raw_rsrq != 255 && raw_rsrq != 999) ? (raw_rsrq / 2.0 - 43.5) : null;
+				entry.rsrp = (raw_rsrp != 255 && raw_rsrp != 999) ? (raw_rsrp - 156) : null;
+				entry.rsrq = (raw_rsrq != 255 && raw_rsrq != 999) ? (raw_rsrq / 2.0 - 43.0) : null;
 			} else if (!is_srv && length(p) >= 12) {
 				// FM160 GTCCINFO NR neighbor: type,rat,,,,,arfcn,pci,sinr,rxlev,rsrp,rsrq
 				let raw_sinr = int(p[8]);
 				let raw_rsrp = int(p[10]);
 				let raw_rsrq = int(p[11]);
 				entry.sinr = (raw_sinr > 0 && raw_sinr != 255 && raw_sinr != 999) ? (raw_sinr / 2.0 - 23.5) : null;
-				entry.rsrp = (raw_rsrp != 255 && raw_rsrp != 999) ? (raw_rsrp - 157) : null;
-				entry.rsrq = (raw_rsrq != 255 && raw_rsrq != 999) ? (raw_rsrq / 2.0 - 43.5) : null;
+				entry.rsrp = (raw_rsrp != 255 && raw_rsrp != 999) ? (raw_rsrp - 156) : null;
+				entry.rsrq = (raw_rsrq != 255 && raw_rsrq != 999) ? (raw_rsrq / 2.0 - 43.0) : null;
 			}
 		} else if (rat == 'LTE') {
 			if (is_srv && length(p) >= 14) {
@@ -235,16 +235,16 @@ function parse_gtccinfo(raw) {
 				let raw_sinr = int(p[10]);
 				let raw_rsrp = int(p[12]);
 				let raw_rsrq = int(p[13]);
-				entry.sinr = (raw_sinr != 255 && raw_sinr != 999) ? (raw_sinr / 2.0) : null;
-				entry.rsrp = (raw_rsrp != 255 && raw_rsrp != 999) ? (raw_rsrp - 141) : null;
-				entry.rsrq = (raw_rsrq != 255 && raw_rsrq != 999) ? (raw_rsrq / 2.0 - 20.0) : null;
+				entry.sinr = (raw_sinr != 255 && raw_sinr != 999) ? ((raw_sinr - 47) / 2.0) : null;
+				entry.rsrp = (raw_rsrp != 255 && raw_rsrp != 999) ? (raw_rsrp - 140) : null;
+				entry.rsrq = (raw_rsrq != 255 && raw_rsrq != 999) ? (raw_rsrq / 2.0 - 19.5) : null;
 			} else if (!is_srv && length(p) >= 12) {
 				// FM160 GTCCINFO LTE neighbor: type,rat,,,,,earfcn,pci,bw,rxlev,rsrp,rsrq
 				entry.bw_mhz = decode_bw_mhz(p[8], false, false);
 				let raw_rsrp = int(p[10]);
 				let raw_rsrq = int(p[11]);
-				entry.rsrp = (raw_rsrp != 255 && raw_rsrp != 999) ? (raw_rsrp - 141) : null;
-				entry.rsrq = (raw_rsrq != 255 && raw_rsrq != 999) ? (raw_rsrq / 2.0 - 20.0) : null;
+				entry.rsrp = (raw_rsrp != 255 && raw_rsrp != 999) ? (raw_rsrp - 140) : null;
+				entry.rsrq = (raw_rsrq != 255 && raw_rsrq != 999) ? (raw_rsrq / 2.0 - 19.5) : null;
 			}
 		} else if (rat == 'WCDMA') {
 			if (is_srv && length(p) >= 12) {
@@ -298,7 +298,7 @@ function parse_gtcainfo(raw) {
 			if (length(p) > 8 && trim(p[8]) != '') {
 				let raw_r = int(p[8]);
 				if (raw_r > 0 && raw_r < 255)
-					rsrp_val = nb.is_nr ? (raw_r - 157) : (raw_r - 141);
+					rsrp_val = nb.is_nr ? (raw_r - 156) : (raw_r - 140);
 			}
 			let role = prefix == 'NR' ? 'NR PSCell' : (prefix == 'LTE' ? 'LTE PCell' : 'PCell');
 			push(carriers, {
@@ -333,7 +333,7 @@ function parse_gtcainfo(raw) {
 			if (length(p) > 11 && trim(p[11]) != '') {
 				let raw_r = int(p[11]);
 				if (raw_r > 0 && raw_r < 255)
-					rsrp_val = nb.is_nr ? (raw_r - 157) : (raw_r - 141);
+					rsrp_val = nb.is_nr ? (raw_r - 156) : (raw_r - 140);
 			}
 			let role = (prefix ? (prefix + ' ') : '') + 'SCell' + (scc_num != '' ? (' ' + scc_num) : '');
 			push(carriers, {

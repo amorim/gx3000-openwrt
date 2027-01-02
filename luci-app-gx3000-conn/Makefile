@@ -8,7 +8,7 @@ LUCI_DEPENDS:=+luci-base +rpcd-mod-ucode +uqmi +ucode-mod-uloop +coreutils-timeo
 LUCI_PKGARCH:=all
 LUCI_MINIFY_CSS:=0
 
-PKG_VERSION:=1.2.1
+PKG_VERSION:=1.2.2
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 

@@ -19,11 +19,12 @@ Port do **OpenWrt** para o roteador 5G **Intelbras GX3000**, baseado em **[`kunc
 | **Modem 5G** | **Fibocom FM160-EAU (`17cb:0308`, Snapdragon X62)** em `pcie1` (`0001:01:00.0`, `mhi-pci-generic` `qcom-sdx65m`) |
 | **Dados 5G (`wan_5g`)** | Dual-stack **IPv4 + IPv6** via `uqmi` em `/dev/wwan0qmi0` → **`rmnet0` (QMAPv5 `mux_id 1`) sobre `mhi_hwip0` (NSS `rmnet_rx`)**, `rx/tx csum on`, `gro off`, testado em Vivo 5G NR |
 | **Multi-WAN (`mwan3`)** | WAN cabeada (`wan`, métrica `10`) preferida com failover automático para 5G (`wan_5g`, métrica `20`); políticas pré-prontas `prefer_wan`, `prefer_5g`, `wan_only`, `only_5g` e `balanced` + guarda simétrica de IPv6 (`gx3000-sync-ipv6`) |
-| **Interface Web (LuCI)** | Tema padrão **Bootstrap** (com **Footstrap** e **Argon** pré-instalados) + **`luci-app-gx3000-conn` v1.2.1** (painel de conexão estilo Efira com status de registro **IMS**, visão compacta no Overview, controle de *band/RAT/PCI lock* e `5G SA`, e configuração do LED RGB) + **`qmodem`** |
+| **Interface Web (LuCI)** | Tema padrão **Bootstrap** (com **Footstrap** e **Argon** pré-instalados na variante **Full**; apenas **Bootstrap** na **Lean**) + **`luci-app-gx3000-conn` v1.2.2** (painel de conexão estilo Efira com status de registro **IMS**, fórmulas RSRP/RSRQ/SINR alinhadas ao DIAG em NR-SA/LTE, visão compacta no Overview, controle de *band/RAT/PCI lock* e `5G SA`, e configuração do LED RGB) + **`qmodem`** |
+| **DIAG/QMI Efira e Mapa Anatel (Full)** | Inclusos na variante **Full**: **`gx3000-efira-diagd`** (`efira-151` + `kmod-qrtr-mhi`, DIAG PCIe MHI 16 KB sem drops + QMI sobre QRTR na porta TCP `43555`) e **`luci-app-gx3000-anatel`** (*Modem > Diagnostics* e *Modem > Anatel Map* com cache local IndexedDB no navegador, zero armazenamento no roteador, Timing Advance via DIAG e estimativa Bayesiana de torre servidora) |
 | **Telefonia RJ-11 (VoLTE)** | **DXS101 FXS SLIC** embutido e habilitado por padrão na variante **Full** (tom de discagem, DTMF, `AT+CLCC`, chamada e desligamento) com runtime ARM32 (`slic-blobs/`), `gx3000-slic-run` e `gx3000-voiced`; **VoLTE TIM Brasil (`724-02`) validado** após ajuste pontual de EFS no modem (ver [seção dedicada](#telefonia-rj-11-e-volte-na-tim-brasil)) |
 | **VoWiFi SIP e eSIM (Full)** | Inclusos na variante **Full**: **`gx3000-vowifi`** (ramal SIP via VoWiFi em *Services > Telefone SIP*, desligado por padrão) e **`luci-app-lpac` / `lpac-gx3000`** (gerenciador de perfis eSIM em *Services > eSIM Manager*) |
 | **Desempenho 5G (Tier 2)** | **698,48 Mbps DL / 106,79 Mbps UL** (pico 6s **801,8 Mbps**, agregação QMAPv5 **10,7×**, `0` falhas em `rmnet_rx`) — equivalente ao firmware original Intelbras (ver [Comparativo de desempenho](#desempenho-5g-tier-2-qmapv5-vs-firmware-original)) |
-| **Utilitários** | `btop`, `ip-full`, `ethtool`, `coreutils-timeout`, `kmod-rmnet` |
+| **Utilitários** | `btop`, `ip-full`, `ethtool`, `coreutils-timeout`, `kmod-rmnet` (+ `tmux` na variante **Full**) |
 
 ---
 
@@ -40,7 +41,8 @@ Além do suporte completo de placa (DTS, calibração Wi-Fi e NSS 12.5-210), a b
 - **`01-gx3000-mhi-pm` (hotplug `wwan`):** trava `power/control=on` e `mhi0` em `M0`.
 - **`/lib/netifd/proto/qmi.sh` adaptado para PCIe MHI + QMAPv5:** usa `rmnet0` quando disponível, configura `--wda-set-data-format raw-ip` com QMAPv5 (`32` datagramas / `16384 B` UL+DL), chama `--bind-mux 1 --endpoint-type pcie --endpoint-iface 4` **antes** de `--set-ip-family` para IPv4 e IPv6, preserva o perfil `1` com APN vazia e corrige a rota `/32` do gateway IPv4.
 - **`mwan3` + `17-gx3000-mwan3-ecm` + `gx3000-sync-ipv6`:** habilita `net.ecm.mwan3_enable=1`, faz flush de fluxos ECM nas transições, recupera sessões QMI WDS travadas em `wan_5g` e sincroniza **de forma simétrica** a delegação de prefixo (`network.lan.ip6class`) e o bloqueio de saída IPv6 (`inet gx3000_v6guard` em nftables) para evitar vazamento de IPv6 do link em standby em qualquer direção.
-- **`luci-app-gx3000-conn` (`v1.2.1`) + proteção contra travamento de `uqmi`:** painel de conexão estilo Efira (visão completa e compacta no Overview, incluindo status de registro **IMS** via `AT+CIREG?`), seletor de política `mwan3`, controle de *band/RAT/PCI lock* e `5G SA`, controle do LED RGB (`gx3000-ledd`) e `timeout -k 1 3` (GNU `coreutils-timeout`) em todas as chamadas `uqmi` para impedir que um `uqmi` preso em `do_epoll_wait` congele `rpcd`/`uhttpd` (LuCI).
+- **`luci-app-gx3000-conn` (`v1.2.2`) + proteção contra travamento de `uqmi`:** painel de conexão estilo Efira (visão completa e compacta no Overview, incluindo status de registro **IMS** via `AT+CIREG?` e métricas RSRP/RSRQ/SINR corrigidas para coincidir com o DIAG em 5G NR-SA e LTE), seletor de política `mwan3`, controle de *band/RAT/PCI lock* e `5G SA`, controle do LED RGB (`gx3000-ledd`) e `timeout -k 1 3` (GNU `coreutils-timeout`) em todas as chamadas `uqmi` para impedir que um `uqmi` preso em `do_epoll_wait` congele `rpcd`/`uhttpd` (LuCI).
+- **`gx3000-efira-diagd` + `luci-app-gx3000-anatel` (Full):** daemon unificado **Efira DIAG + QMI** (`efira-151` + `kmod-qrtr-mhi`, `/dev/wwan0qcdm0` com transferências PCIe MHI de 16 KB sem drops sob download 5G e QMI via QRTR `mhi0_IPCR` para combos CA / band lock no app Efira), página **Modem > Diagnostics** (controle manual e opção de início automático no boot) e página **Modem > Anatel Map** (*Anatel ERBs map* com MapLibre GL, banco de ERBs/SEI baixado via proxy streaming sem gravar na flash e processado 100% no navegador via IndexedDB, animações suaves de cluster/pin, gestos cooperativos de 2 dedos no mobile e estimativa de ERB servidora usando Timing Advance em tempo real).
 - **`/etc/uci-defaults/99_gx3000_defaults`:** pré-configura `wan`/`wan6` (métrica `10`/`11`, `lan.ip6class='wan6'`) e `wan_5g` QMI dual-stack (métrica `20`), `mwan3` (`prefer_wan`), `qmodem` em modo gerenciamento, LEDs `lan1`/`lan2`, tema padrão Bootstrap (mantendo Footstrap e Argon) e `flow_offloading=0` no firewall.
 
 ---
@@ -68,24 +70,24 @@ Além do suporte completo de placa (DTS, calibração Wi-Fi e NSS 12.5-210), a b
 
 A partir da **`v0.5.0`**, cada release oferece **duas variantes** (geradas a partir de `kuncy7/openwrt-nss-edma`, `c3po-tag-8021q`, commit `5c3d450`, **Linux 6.18.68**, AArch64):
 
-- **Full (`-full-`):** imagem completa com todos os recursos, incluindo telefonia RJ-11 (`slic-blobs/`, `gx3000-slic`, `gx3000-voiced`, `kmod-spi-dev`), telefone SIP via VoWiFi (`gx3000-vowifi`) e gerenciador de eSIM (`luci-app-lpac` + `lpac-gx3000`).
-- **Lean (`-lean-`):** imagem enxuta (~6,4 MiB menor, liberando mais espaço em flash/overlay) mantendo todo o núcleo de rede/5G/NSS/mwan3/qmodem/LuCI (`luci-app-gx3000-conn` com status IMS, LEDs, `btop`), **sem** telefonia RJ-11/SLIC, **sem** `gx3000-vowifi` e **sem** eSIM (`lpac`).
+- **Full (`-full-`):** imagem completa com todos os recursos, incluindo telefonia RJ-11 (`slic-blobs/`, `gx3000-slic`, `gx3000-voiced`, `kmod-spi-dev`), telefone SIP via VoWiFi (`gx3000-vowifi`), gerenciador de eSIM (`luci-app-lpac` + `lpac-gx3000`), daemon Efira DIAG+QMI (`gx3000-efira-diagd` + `kmod-qrtr-mhi`), páginas *Modem > Diagnostics* e *Modem > Anatel Map* (`luci-app-gx3000-anatel`), temas extras (**Footstrap** e **Argon**) e **`tmux`**.
+- **Lean (`-lean-`):** imagem enxuta (~7,4 MiB menor, liberando mais espaço em flash/overlay) mantendo todo o núcleo de rede/5G/NSS/mwan3/qmodem/LuCI (`luci-app-gx3000-conn` v1.2.2 com status IMS e RSRP/RSRQ/SINR corrigidos, LEDs, `btop`, tema **Bootstrap**), **sem** telefonia RJ-11/SLIC, **sem** `gx3000-vowifi`, **sem** eSIM (`lpac`), **sem** DIAG/Anatel, **sem** temas extras e **sem** `tmux`.
 
 ### Variante Full (completa)
 
 | Arquivo | Tamanho | SHA-256 | Finalidade |
 |---|---:|---|---|
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-full-squashfs-factory.ubi` | `30.408.704 B` | `32b9e4438c93fc4cbac77e6520c3bae5b108eb41a32268497d325ca0796f2a54` | **Primeira instalação via SSH (`ubiformat`)** |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-full-squashfs-sysupgrade.bin` | `29.092.108 B` | `397a09e3fd6b1ba4625db6e8ae04c325c2ac247161ed79c1f24774993569b392` | Atualizações futuras via `sysupgrade` |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-full-initramfs-uImage.itb` | `29.218.356 B` | `355e835d895dc5ef2ee95b9e5cee3d2d509841f7636e36903a3c6ede1768746f` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-full-squashfs-factory.ubi` | `31.064.064 B` | `08088be05720f3c0da0eac29c0cd83ce14ab29d7e9c4fcf936989343df6b18dd` | **Primeira instalação via SSH (`ubiformat`)** |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-full-squashfs-sysupgrade.bin` | `29.757.708 B` | `3fd401658cf49c870217d30af4cc9be137907416d3387a1edb8031fb90f2af61` | Atualizações futuras via `sysupgrade` |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-full-initramfs-uImage.itb` | `29.879.720 B` | `23d24ab8589f2f872dff9ac23eb96973b1f152a6674cbdd9361f5e0794152944` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
 
 ### Variante Lean (enxuta)
 
 | Arquivo | Tamanho | SHA-256 | Finalidade |
 |---|---:|---|---|
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-lean-squashfs-factory.ubi` | `23.724.032 B` | `3db3b1d37b49a579f65b70df5e4045988e14a8980135b0e7ccd7a6804b3bb865` | **Primeira instalação via SSH (`ubiformat`)** |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-lean-squashfs-sysupgrade.bin` | `22.569.228 B` | `c73e78682826d667b266235558ff7bf36c48a1884cd26e92723b9cb2c5bc1b59` | Atualizações futuras via `sysupgrade` |
-| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-lean-initramfs-uImage.itb` | `22.311.736 B` | `a82d9ffdefe2714ee13a6caf4eb0f96e158ae1f750c7dbf21536e981c24b8579` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-lean-squashfs-factory.ubi` | `23.330.816 B` | `a62b4ba6bbc23e7d3eeb169d8dc4bb472f25e9d500ba785811cce144d96206b2` | **Primeira instalação via SSH (`ubiformat`)** |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-lean-squashfs-sysupgrade.bin` | `22.200.588 B` | `1fca594310bac3b630068067bf731e2b5623e3886314acdb2e44f8fd0f8ce6eb` | Atualizações futuras via `sysupgrade` |
+| `openwrt-qualcommax-ipq50xx-intelbras_gx3000-lean-initramfs-uImage.itb` | `21.967.328 B` | `7cd12f02af14e84bc39c840686fbde64d68b027e414ff4ef63a51c1c7da41abc` | Boot temporário em RAM via U-Boot (`tftpboot` + `bootm`) |
 
 *(Todos os hashes também acompanham a release em `SHA256SUMS.txt`.)*
 
@@ -129,8 +131,8 @@ No roteador, valide o hash da imagem contra `SHA256SUMS.txt` e confira o layout 
 
 ```sh
 sha256sum /tmp/openwrt-qualcommax-ipq50xx-intelbras_gx3000-full-squashfs-factory.ubi
-# Esperado (Full): 32b9e4438c93fc4cbac77e6520c3bae5b108eb41a32268497d325ca0796f2a54
-# Esperado (Lean): 3db3b1d37b49a579f65b70df5e4045988e14a8980135b0e7ccd7a6804b3bb865
+# Esperado (Full): 08088be05720f3c0da0eac29c0cd83ce14ab29d7e9c4fcf936989343df6b18dd
+# Esperado (Lean): a62b4ba6bbc23e7d3eeb169d8dc4bb472f25e9d500ba785811cce144d96206b2
 
 cat /proc/mtd
 ```
@@ -430,11 +432,13 @@ gx3000-openwrt/
 ├── dts/
 │   ├── gx3000-stock.dts              # Device tree original decompilado (3.223 linhas)
 │   └── ipq5018-gx3000.dts            # DTS OpenWrt funcional (GPIOs sdx62 + QCN6122 userpd3 + AW9523B + QCA8337N LEDs)
+├── gx3000-efira-diagd/               # Full: daemon Efira DIAG (PCIe MHI 16 KB) + QMI (QRTR) + cliente local
 ├── gx3000-vowifi/                    # Opcional: telefone SIP por VoWiFi (Services > Telefone SIP)
 ├── dump/
 │   ├── gx3000-hw-inventory.txt       # Inventário não sensível (/proc/mtd, cmdline, dmesg, rede)
 │   └── dtc-warnings.txt              # Avisos do dtc ao decompilar o DTB stock
-├── luci-app-gx3000-conn/             # Pacote LuCI v1.2.1 (painel Efira-style + status IMS, band/PCI lock, LED RGB, gx3000-sync-ipv6)
+├── luci-app-gx3000-anatel/           # Full: LuCI Diagnostics + Anatel ERBs map (MapLibre GL, IndexedDB, TA)
+├── luci-app-gx3000-conn/             # Pacote LuCI v1.2.2 (painel Efira-style + status IMS, RSRP/RSRQ/SINR fix, band/PCI lock, LED RGB, gx3000-sync-ipv6)
 ├── luci-app-lpac/                    # Opcional: página de eSIM (Services > eSIM Manager)
 ├── lpac-gx3000/                      # Opcional: lpac 2.3.0 com acesso ao chip por AT+CSIM
 ├── patches/

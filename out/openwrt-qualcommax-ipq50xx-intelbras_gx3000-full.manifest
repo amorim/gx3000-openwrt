@@ -19,6 +19,7 @@ flock - 2.42.4-r1
 fstools - 2026.11.28~b5f65a44-r1
 fwtool - 2025.10.03~04cd252e-r1
 getrandom - 2026.12.12~e3465c53-r1
+gx3000-efira-diagd - 151-r1
 gx3000-vowifi - 0.3.4-r1
 hostapd-common - 2026.12.03~96e58eab-r5
 ip-full - 7.3.0-r1
@@ -33,7 +34,7 @@ jansson4 - 2.15.1-r1
 jq - 1.8.2-r1
 jshn - 2026.11.27~18441876-r1
 jsonfilter - 2026.03.16~b9034210-r1
-kernel - 6.18.68~86850ed16ae16e67b743560d1bad8584-r1
+kernel - 6.18.68~69fbcc1be12fcc2855ddb674ac9d6bc6-r1
 kmod-ath11k - 6.18.68.7.2-r23
 kmod-ath11k-ahb - 6.18.68.7.2-r23
 kmod-cfg80211 - 6.18.68.7.2-r23
@@ -113,6 +114,7 @@ kmod-qca-nss-ecm - 6.18.68.14.0.2026.09.06~7894b769eeb64f1c44fde547a107a8b866997
 kmod-qca8337-nss - 6.18.68-r2
 kmod-qcom-qmi-helpers - 6.18.68.7.2-r23
 kmod-qrtr - 6.18.68-r1
+kmod-qrtr-mhi - 6.18.68-r1
 kmod-qrtr-smd - 6.18.68-r1
 kmod-rmnet - 6.18.68-r1
 kmod-rtl8367s-nss - 6.18.68-r1
@@ -155,6 +157,7 @@ libcurl-gnutls4 - 8.24.0-r1
 libcurl4 - 8.24.0-r1
 libe2p2 - 1.47.4-r1
 libelf1 - 0.197-r1
+libevent2-core7 - 2.1.13-r1
 libext2fs2 - 1.47.4-r1
 libgcc1 - 15.3.0-r5
 libgmp10 - 6.3.0-r2
@@ -208,7 +211,8 @@ losetup - 2.42.4-r1
 lpac-gx3000 - 2.3.0-r9
 luci - 26.365.41775~44f0116
 luci-app-firewall - 26.365.41775~44f0116
-luci-app-gx3000-conn - 1.2.1-r1
+luci-app-gx3000-anatel - 1.0.0-r1
+luci-app-gx3000-conn - 1.2.2-r1
 luci-app-lpac - 27.1.4-r1
 luci-app-mwan3 - 26.365.41775~44f0116
 luci-app-package-manager - 26.365.41775~44f0116
@@ -264,6 +268,7 @@ rpcd-mod-ucode - 2026.10.28~469d7852-r1
 sms-forwarder-next - 3.4.0_rc3-r1
 sms-tool_q - 3.4.0_rc3-r1
 terminfo - 6.6.20260801-r2
+tmux - 3.8-r1
 tom_modem - 3.4.0_rc3-r1
 ubi-utils - 2.3.1-r1
 uboot-envtools - 2026.10-r8

@@ -1,0 +1,64 @@
+#!/bin/sh
+# Zero-storage streaming proxy for Anatel ERB manifest & compressed archive.
+# Runs zero decompression and writes zero bytes to flash/RAM; verifies LuCI session first.
+
+BASE_URL="https://github.com/amorim/efira/releases/download/anatel-data"
+
+err_json() {
+	printf 'Status: %s\r\nContent-Type: application/json\r\nCache-Control: no-store\r\n\r\n{"error":"%s"}\n' "$1" "$2"
+	exit 0
+}
+
+# Verify LuCI session via Authorization: Bearer <sid> header (LuCI's sysauth cookie is scoped to
+# /cgi-bin/luci and uhttpd forwards HTTP_AUTHORIZATION to CGI) or fall back to sysauth cookie.
+SID=""
+case "${HTTP_AUTHORIZATION:-}" in
+	Bearer\ *|bearer\ *) SID="${HTTP_AUTHORIZATION#* }" ;;
+esac
+if [ -z "$SID" ]; then
+	for kv in $(printf '%s' "$HTTP_COOKIE" | tr ';' '\n'); do
+		kv=$(printf '%s' "$kv" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+		case "$kv" in
+			sysauth_https=*) SID="${kv#sysauth_https=}" ;;
+			sysauth_http=*)  [ -z "$SID" ] && SID="${kv#sysauth_http=}" ;;
+			sysauth=*)       [ -z "$SID" ] && SID="${kv#sysauth=}" ;;
+		esac
+	done
+fi
+
+case "$SID" in
+	""|00000000000000000000000000000000|*[!0-9a-fA-F]*) err_json "403 Forbidden" "Missing or invalid LuCI session" ;;
+esac
+
+if ! ubus call session access "{\"ubus_rpc_session\":\"$SID\",\"scope\":\"ubus\",\"object\":\"gx3000.anatel\",\"function\":\"get_prefs\"}" 2>/dev/null | grep -q '"access":[[:space:]]*true'; then
+	err_json "403 Forbidden" "Expired or unauthorized LuCI session"
+fi
+
+# Parse query string (action=manifest | action=archive&file=...)
+ACTION=""
+FILE=""
+OLD_IFS="$IFS"
+IFS='&'
+for pair in $QUERY_STRING; do
+	case "$pair" in
+		action=*) ACTION="${pair#action=}" ;;
+		file=*)   FILE="${pair#file=}" ;;
+	esac
+done
+IFS="$OLD_IFS"
+
+if [ "$ACTION" = "manifest" ]; then
+	printf 'Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\n\r\n'
+	exec curl -fsSL --max-time 30 "${BASE_URL}/anatel-manifest.json"
+elif [ "$ACTION" = "archive" ]; then
+	[ -z "$FILE" ] && FILE="anatel-sites.bin.xz"
+	# Strict filename validation: [A-Za-z0-9._-]{1,128}, no '..'
+	case "$FILE" in
+		*..*|*[!A-Za-z0-9._-]*) err_json "400 Bad Request" "Invalid archive filename" ;;
+	esac
+	[ "${#FILE}" -gt 128 ] && err_json "400 Bad Request" "Filename too long"
+	printf 'Content-Type: application/octet-stream\r\nCache-Control: no-store\r\n\r\n'
+	exec curl -fsSL --max-time 55 "${BASE_URL}/${FILE}"
+else
+	err_json "400 Bad Request" "Unsupported action"
+fi

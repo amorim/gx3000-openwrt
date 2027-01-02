@@ -197,9 +197,17 @@ function extractRadioSummary(modem) {
 	else if (radios.length > 0) s.ratLabel = String(radios[0]).toUpperCase();
 	else s.ratLabel = 'Searching';
 
-	s.rsrp = (sig.rsrp != null) ? sig.rsrp : (atsv ? atsv.rsrp : null);
-	s.rsrq = (sig.rsrq != null) ? sig.rsrq : (atsv ? atsv.rsrq : null);
-	s.sinr = (sig.snr != null) ? sig.snr : (atsv ? atsv.sinr : null);
+	var nrCell = loc.nr5g_cell_information || null;
+	var nrArfcnObj = loc.nr5g_arfcn || null;
+	if (nrCell && !isEndc) {
+		s.rsrp = (nrCell.rsrp != null) ? nrCell.rsrp : ((sig.rsrp != null) ? sig.rsrp : (atsv ? atsv.rsrp : null));
+		s.rsrq = (nrCell.rsrq != null) ? nrCell.rsrq : ((sig.rsrq != null) ? sig.rsrq : (atsv ? atsv.rsrq : null));
+		s.sinr = (nrCell.snr != null) ? nrCell.snr : ((sig.snr != null) ? sig.snr : (atsv ? atsv.sinr : null));
+	} else {
+		s.rsrp = (sig.rsrp != null) ? sig.rsrp : (atsv ? atsv.rsrp : null);
+		s.rsrq = (sig.rsrq != null) ? sig.rsrq : (atsv ? atsv.rsrq : null);
+		s.sinr = (sig.snr != null) ? sig.snr : (atsv ? atsv.sinr : null);
+	}
 	s.rssi = (sig.rssi != null) ? sig.rssi : null;
 	if (s.rssi == null && modem.rx_chains && modem.rx_chains.length > 0) {
 		var bestRssi = null;
@@ -211,15 +219,10 @@ function extractRadioSummary(modem) {
 		s.rssi = bestRssi;
 	}
 
-	var nrCell = loc.nr5g_cell_information || null;
-	var nrArfcnObj = loc.nr5g_arfcn || null;
 	if (nrCell && !isEndc) {
 		s.pci = nrCell.physical_cell_id;
 		s.gnb = nrCell.enodeb_id;
 		s.cellId = nrCell.cell_id;
-		if (s.rsrp == null) s.rsrp = nrCell.rsrp;
-		if (s.rsrq == null) s.rsrq = nrCell.rsrq;
-		if (s.sinr == null) s.sinr = nrCell.snr;
 	}
 	if (nrArfcnObj && nrArfcnObj.arfcn && !isEndc) {
 		s.arfcn = nrArfcnObj.arfcn;

@@ -1,0 +1,24 @@
+{
+	"admin/modem/gx3000-diag": {
+		"title": "Diagnostics",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "gx3000/diag"
+		},
+		"depends": {
+			"acl": [ "luci-app-gx3000-anatel" ]
+		}
+	},
+	"admin/modem/gx3000-anatel": {
+		"title": "Anatel Map",
+		"order": 25,
+		"action": {
+			"type": "view",
+			"path": "gx3000/anatel"
+		},
+		"depends": {
+			"acl": [ "luci-app-gx3000-anatel" ]
+		}
+	}
+}

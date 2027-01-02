@@ -1,0 +1,30 @@
+{
+	"luci-app-gx3000-anatel": {
+		"description": "Grant access to GX3000 Diagnostics (efira-diagd) and Anatel ERB Map",
+		"read": {
+			"ubus": {
+				"gx3000.anatel": [
+					"diag_status",
+					"anatel_heartbeat",
+					"get_prefs"
+				],
+				"gx3000.conn": [ "status" ]
+			},
+			"uci": [ "gx3000_diag", "gx3000_anatel" ]
+		},
+		"write": {
+			"ubus": {
+				"gx3000.anatel": [
+					"diag_manual_start",
+					"diag_manual_stop",
+					"diag_set_boot",
+					"anatel_acquire",
+					"anatel_release",
+					"force_ta",
+					"set_location"
+				]
+			},
+			"uci": [ "gx3000_diag", "gx3000_anatel" ]
+		}
+	}
+}

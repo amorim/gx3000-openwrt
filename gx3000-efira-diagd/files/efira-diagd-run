@@ -1,0 +1,95 @@
+#!/bin/sh
+# Wrapper for efira-diagd on Intelbras GX3000 (FM160-EAU SDX62):
+# - Opens /dev/wwan0qcdm0 via efira-diagd first (triggers MHI ch 4/5 CONNECTED inside modem)
+# - Sends AT+GTTESTDIAG=0 -> AT+GTTESTDIAG=1 while /dev/wwan0qcdm0 is held open
+# - In 'auto' mode (started on-demand by Anatel Map), auto-exits after 90s of no heartbeat
+#   UNLESS mode was promoted to 'manual' or 'boot'
+# - On clean exit, stops efira-diagd and sends AT+GTTESTDIAG=0 so modem exits PCIe DIAG mode
+
+PORT="${1:-43555}"
+MODE="${2:-manual}"
+STATE_DIR="/var/run"
+MODE_FILE="$STATE_DIR/efira-diagd.mode"
+TOUCH_FILE="$STATE_DIR/efira-diagd.touch"
+PID_FILE="$STATE_DIR/efira-diagd-run.pid"
+DAEMON_PID=""
+
+echo "$$" > "$PID_FILE"
+echo "$MODE" > "$MODE_FILE"
+date +%s > "$TOUCH_FILE"
+
+send_at() {
+	[ -c /dev/wwan0at0 ] || return 0
+	ubus call at-daemon sendat "{\"at_port\":\"/dev/wwan0at0\",\"at_cmd\":\"$1\",\"timeout\":3}" >/dev/null 2>&1 || true
+}
+
+cleanup() {
+	if [ -n "$DAEMON_PID" ] && kill -0 "$DAEMON_PID" 2>/dev/null; then
+		kill -TERM "$DAEMON_PID" 2>/dev/null || true
+		i=0
+		while [ "$i" -lt 20 ] && kill -0 "$DAEMON_PID" 2>/dev/null; do
+			usleep 100000 2>/dev/null || sleep 1
+			i=$((i + 1))
+		done
+		kill -KILL "$DAEMON_PID" 2>/dev/null || true
+	fi
+	send_at "AT+GTTESTDIAG=0"
+	if [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ]; then
+		rm -f "$PID_FILE" "$MODE_FILE" "$TOUCH_FILE"
+	fi
+	exit 0
+}
+
+trap cleanup TERM INT HUP
+
+# Wait briefly for /dev/wwan0qcdm0 at boot if needed
+w=0
+while [ ! -c /dev/wwan0qcdm0 ] && [ "$w" -lt 30 ]; do
+	sleep 1
+	w=$((w + 1))
+done
+[ -c /dev/wwan0qcdm0 ] || {
+	logger -t efira-diagd "/dev/wwan0qcdm0 not present"
+	rm -f "$PID_FILE" "$MODE_FILE" "$TOUCH_FILE"
+	exit 1
+}
+
+# Stop any stale test_diag BEFORE opening /dev/wwan0qcdm0
+send_at "AT+GTTESTDIAG=0"
+
+# Start efira-diagd FIRST so /dev/wwan0qcdm0 is held open before AT+GTTESTDIAG=1
+/usr/sbin/efira-diagd -tcp "0.0.0.0:${PORT}" -diag /dev/wwan0qcdm0 -full >/var/log/efira-diagd.log 2>&1 &
+DAEMON_PID=$!
+
+# Trigger FM160 PCIe DIAG mode immediately after /dev/wwan0qcdm0 is opened
+(
+	usleep 400000 2>/dev/null || sleep 1
+	send_at "AT+GTTESTDIAG=1"
+) &
+
+# Supervise daemon and enforce idle timeout ONLY while mode == 'auto'
+# Use background sleep + wait so SIGTERM triggers cleanup() immediately instead of waiting 3s.
+while kill -0 "$DAEMON_PID" 2>/dev/null; do
+	sleep 3 &
+	wait $! 2>/dev/null || true
+	kill -0 "$DAEMON_PID" 2>/dev/null || break
+	cur_mode=$(cat "$MODE_FILE" 2>/dev/null || echo "")
+	if [ "$cur_mode" = "auto" ]; then
+		boot_en=$(uci -q get gx3000_diag.main.enabled || echo "0")
+		if [ "$boot_en" != "1" ]; then
+			now=$(date +%s)
+			last=$(cat "$TOUCH_FILE" 2>/dev/null || echo "$now")
+			age=$((now - last))
+			if [ "$age" -gt 90 ]; then
+				logger -t efira-diagd "Auto mode idle for ${age}s, stopping efira-diagd"
+				cleanup
+			fi
+		fi
+	fi
+done
+
+wait "$DAEMON_PID" 2>/dev/null || true
+send_at "AT+GTTESTDIAG=0"
+if [ "$(cat "$PID_FILE" 2>/dev/null)" = "$$" ]; then
+	rm -f "$PID_FILE" "$MODE_FILE" "$TOUCH_FILE"
+fi

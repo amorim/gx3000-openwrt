@@ -18,3 +18,4 @@ dump/*.tar.gz
 patches/*.ps1
 build/
 openwrt/
+node_modules/

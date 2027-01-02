@@ -32,7 +32,7 @@ jansson4 - 2.15.1-r1
 jq - 1.8.2-r1
 jshn - 2026.11.27~18441876-r1
 jsonfilter - 2026.03.16~b9034210-r1
-kernel - 6.18.68~86850ed16ae16e67b743560d1bad8584-r1
+kernel - 6.18.68~69fbcc1be12fcc2855ddb674ac9d6bc6-r1
 kmod-ath11k - 6.18.68.7.2-r23
 kmod-ath11k-ahb - 6.18.68.7.2-r23
 kmod-cfg80211 - 6.18.68.7.2-r23
@@ -198,7 +198,7 @@ logd - 2026.12.12~e3465c53-r1
 losetup - 2.42.4-r1
 luci - 26.365.41775~44f0116
 luci-app-firewall - 26.365.41775~44f0116
-luci-app-gx3000-conn - 1.2.1-r1
+luci-app-gx3000-conn - 1.2.2-r1
 luci-app-mwan3 - 26.365.41775~44f0116
 luci-app-package-manager - 26.365.41775~44f0116
 luci-app-qmodem-next - 3.4.0_rc3-r4
@@ -214,9 +214,7 @@ luci-proto-mbim - 26.365.41775~44f0116
 luci-proto-ppp - 26.365.41775~44f0116
 luci-proto-qmi - 26.365.41775~44f0116
 luci-proto-wireguard - 26.365.41775~44f0116
-luci-theme-argon - 3.2.3-r20261222
 luci-theme-bootstrap - 26.365.41775~44f0116
-luci-theme-footstrap - 26.365.41775~44f0116
 mdio-tools - 1.3.2-r1
 modem_scan - 3.4.0_rc3-r1
 mtd - 30

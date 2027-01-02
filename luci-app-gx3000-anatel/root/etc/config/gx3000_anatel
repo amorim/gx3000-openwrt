@@ -1,0 +1,3 @@
+config location 'location'
+	option lat ''
+	option lon ''
