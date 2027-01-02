@@ -8,6 +8,7 @@
 *.css text eol=lf
 *.json text eol=lf
 Makefile text eol=lf
+gx3000-vowifi/** text eol=lf
 patches/gx3000-qmi-hold text eol=lf
 patches/gx3000-modem-pcie text eol=lf
 patches/01-gx3000-mhi-pm text eol=lf
